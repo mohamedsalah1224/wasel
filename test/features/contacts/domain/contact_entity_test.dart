@@ -7,11 +7,11 @@ void main() {
 
   group('Contact', () {
     test('copyWith preserves stable identity and creation date', () {
-      const contact = Contact(
+      final contact = Contact(
         id: 'contact-1',
         displayName: 'Hamada',
-        createdAt: DateTime.utc(2026, 1, 1),
-        updatedAt: DateTime.utc(2026, 1, 2),
+        createdAt: createdAt,
+        updatedAt: updatedAt,
       );
 
       final updated = contact.copyWith(displayName: 'New name');
@@ -23,12 +23,12 @@ void main() {
     });
 
     test('copyWith can explicitly clear notes', () {
-      const contact = Contact(
+      final contact = Contact(
         id: 'contact-1',
         displayName: 'Hamada',
         notes: 'Old note',
-        createdAt: DateTime.utc(2026, 1, 1),
-        updatedAt: DateTime.utc(2026, 1, 2),
+        createdAt: createdAt,
+        updatedAt: updatedAt,
       );
 
       expect(contact.copyWith(clearNotes: true).notes, isNull);

@@ -156,7 +156,7 @@ class _WelcomePanel extends StatelessWidget {
           end: Alignment.bottomLeft,
           colors: [Color(0xFF1B4C4A), Color(0xFF172B37), AppColors.midnight],
         ),
-        border: Border.all(color: AppColors.teal.withValues(alpha: 0.24)),
+        border: Border.all(color: AppColors.teal.withOpacity(0.24)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -164,7 +164,7 @@ class _WelcomePanel extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
-              color: AppColors.teal.withValues(alpha: 0.14),
+              color: AppColors.teal.withOpacity(0.14),
               borderRadius: BorderRadius.circular(14),
             ),
             child: const Icon(Icons.shield_moon_rounded, color: AppColors.teal),

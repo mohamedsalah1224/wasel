@@ -26,6 +26,18 @@ void main() {
     expect(restored, original);
   });
 
+  test('uses a fresh salt and nonce for each encrypted payload', () async {
+    final first = await service.encrypt(
+      plaintext: [1, 2, 3],
+      passphrase: 'a-long-private-passphrase',
+    );
+    final second = await service.encrypt(
+      plaintext: [1, 2, 3],
+      passphrase: 'a-long-private-passphrase',
+    );
+    expect(first, isNot(second));
+  });
+
   test('rejects an incorrect passphrase', () async {
     final encrypted = await service.encrypt(
       plaintext: [1, 2, 3, 4],

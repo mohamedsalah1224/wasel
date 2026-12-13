@@ -19,6 +19,41 @@ class _ContactFormScreenState extends State<ContactFormScreen> {
   final _notes = TextEditingController();
   final List<TextEditingController> _phones = [TextEditingController()];
   bool _saving = false;
+  bool _loading = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.contactId != null) _loadContact();
+  }
+
+  Future<void> _loadContact() async {
+    setState(() => _loading = true);
+    try {
+      final controller = context.read<ContactsController>();
+      final contact = await controller.repository.getContactById(widget.contactId!);
+      if (contact == null) throw StateError('Contact not found');
+      final phones = await controller.repository.getPhoneNumbers(widget.contactId!);
+      if (!mounted) return;
+      _name.text = contact.displayName;
+      _notes.text = contact.notes ?? '';
+      for (final phone in _phones) {
+        phone.dispose();
+      }
+      _phones
+        ..clear()
+        ..addAll(phones.map((phone) => TextEditingController(text: phone.value)));
+      if (_phones.isEmpty) _phones.add(TextEditingController());
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(error.toString())),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
 
   @override
   void dispose() {
@@ -35,7 +70,9 @@ class _ContactFormScreenState extends State<ContactFormScreen> {
     final strings = AppLocalizations.of(context);
     return Scaffold(
       appBar: AppBar(title: Text(strings.isArabic ? 'بيانات الشخص' : 'Person details')),
-      body: Form(
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : Form(
         key: _formKey,
         child: ListView(
           padding: const EdgeInsets.all(20),
@@ -107,6 +144,7 @@ class _ContactFormScreenState extends State<ContactFormScreen> {
     setState(() => _saving = true);
     try {
       await context.read<ContactsController>().save(
+        id: widget.contactId,
         name: _name.text,
         notes: _notes.text,
         phoneValues: _phones.map((controller) => controller.text).toList(),

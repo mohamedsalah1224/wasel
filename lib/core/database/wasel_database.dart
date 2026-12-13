@@ -18,7 +18,7 @@ class WaselDatabase {
     final opened = await factory.openDatabase(
       path,
       options: OpenDatabaseOptions(
-        version: 3,
+        version: 4,
         onConfigure: (db) async {
           await db.execute('PRAGMA foreign_keys = ON');
         },
@@ -26,10 +26,12 @@ class WaselDatabase {
           await _createContactsSchema(db);
           await _createTagSchema(db);
           await _createMediaSchema(db);
+          await _createTimelineSchema(db);
         },
         onUpgrade: (db, oldVersion, newVersion) async {
           if (oldVersion < 2) await _createTagSchema(db);
           if (oldVersion < 3) await _createMediaSchema(db);
+          if (oldVersion < 4) await _createTimelineSchema(db);
         },
       ),
     );
@@ -117,6 +119,28 @@ class WaselDatabase {
     );
     await db.execute(
       'CREATE INDEX idx_contact_media_type ON contact_media(contact_id, media_type)',
+    );
+  }
+
+  Future<void> _createTimelineSchema(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE timeline_entries (
+        id TEXT PRIMARY KEY NOT NULL,
+        contact_id TEXT NOT NULL,
+        event_type TEXT NOT NULL,
+        title TEXT NOT NULL,
+        description TEXT,
+        occurred_at TEXT NOT NULL,
+        related_entity_id TEXT,
+        metadata_json TEXT,
+        FOREIGN KEY(contact_id) REFERENCES contacts(id) ON DELETE CASCADE
+      )
+    ''');
+    await db.execute(
+      'CREATE INDEX idx_timeline_contact_date ON timeline_entries(contact_id, occurred_at DESC)',
+    );
+    await db.execute(
+      'CREATE INDEX idx_timeline_type_date ON timeline_entries(event_type, occurred_at DESC)',
     );
   }
 

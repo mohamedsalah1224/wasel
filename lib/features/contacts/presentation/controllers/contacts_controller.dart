@@ -12,11 +12,13 @@ class ContactsController extends ChangeNotifier {
   SqliteContactRepository get repository => _repository;
   final _uuid = const Uuid();
   List<Contact> _contacts = [];
+  List<Contact> _archivedContacts = [];
   bool _isLoading = false;
   String _query = '';
   String? _error;
 
   List<Contact> get contacts => List.unmodifiable(_contacts);
+  List<Contact> get archivedContacts => List.unmodifiable(_archivedContacts);
   bool get isLoading => _isLoading;
   String? get error => _error;
   String get query => _query;
@@ -80,6 +82,18 @@ class ContactsController extends ChangeNotifier {
   Future<void> archive(String id) async {
     await _repository.archiveContact(id);
     await load();
+  }
+
+  Future<void> loadArchived() async {
+    _archivedContacts = await _repository.getContacts(includeArchived: true);
+    _archivedContacts = _archivedContacts.where((contact) => contact.isArchived).toList();
+    notifyListeners();
+  }
+
+  Future<void> restore(String id) async {
+    await _repository.restoreContact(id);
+    await load();
+    await loadArchived();
   }
 
   Future<void> delete(String id) async {

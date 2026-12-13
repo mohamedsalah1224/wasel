@@ -1,6 +1,4 @@
 import '../../../timeline/domain/entities/timeline_entry.dart';
-import 'package:sqflite/sqflite.dart';
-
 import '../../../../core/database/wasel_database.dart';
 import '../../domain/entities/contact_tag.dart';
 import '../../domain/repositories/contact_tag_repository.dart';

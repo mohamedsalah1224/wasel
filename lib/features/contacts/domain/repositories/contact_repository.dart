@@ -5,6 +5,7 @@ abstract interface class ContactRepository {
   Future<List<Contact>> getContacts({
     String? searchQuery,
     bool includeArchived = false,
+    String? tagId,
   });
 
   Future<Contact?> getContactById(String contactId);

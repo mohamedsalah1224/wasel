@@ -61,6 +61,6 @@ class EncryptedFullBackupService {
 
   Future<Directory> _createWorkDirectory(String prefix) async {
     await _temporaryRoot.create(recursive: true);
-    return Directory.systemTemp.createTemp(prefix);
+    return _temporaryRoot.createTemp(prefix);
   }
 }

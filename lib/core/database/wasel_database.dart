@@ -3,9 +3,9 @@ import 'package:sqflite/sqflite.dart';
 
 /// Owns the local SQLite connection and versioned schema migrations.
 class WaselDatabase {
-  WaselDatabase({this.databaseFactory, this.databasePath});
+  WaselDatabase({DatabaseFactory? factory, this.databasePath}) : _factory = factory;
 
-  final DatabaseFactory? databaseFactory;
+  final DatabaseFactory? _factory;
   final String? databasePath;
   Database? _database;
 
@@ -13,7 +13,7 @@ class WaselDatabase {
     final existing = _database;
     if (existing != null) return existing;
 
-    final factory = databaseFactory ?? databaseFactoryDefault;
+    final factory = _factory ?? databaseFactory;
     final path = databasePath ?? p.join(await getDatabasesPath(), 'wasel.db');
     final opened = await factory.openDatabase(
       path,

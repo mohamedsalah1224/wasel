@@ -7,6 +7,7 @@ import '../../domain/entities/contact_phone_number.dart';
 import '../controllers/contacts_controller.dart';
 import 'contact_form_screen.dart';
 import '../widgets/contact_tag_assignments_section.dart';
+import '../widgets/contact_media_section.dart';
 
 class ContactDetailsScreen extends StatelessWidget {
   const ContactDetailsScreen({super.key, required this.contactId});
@@ -73,6 +74,7 @@ class ContactDetailsScreen extends StatelessWidget {
                 ),
               )),
               ContactTagAssignmentsSection(contactId: contactId),
+              ContactMediaSection(contactId: contactId),
               if ((bundle.contact.notes ?? '').isNotEmpty) ...[
                 const SizedBox(height: 20),
                 Text(strings.isArabic ? 'ملاحظات' : 'Notes', style: Theme.of(context).textTheme.titleMedium),

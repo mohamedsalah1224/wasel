@@ -106,6 +106,80 @@ class _ContactMediaSectionState extends State<ContactMediaSection> {
     }
   }
 
+
+  Future<void> _editNote(ContactMedia media) async {
+    final strings = AppLocalizations.of(context);
+    final controller = TextEditingController(text: media.note ?? '');
+    final note = await showDialog<String?>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(strings.isArabic ? 'وصف المرفق' : 'Attachment note'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          maxLines: 4,
+          decoration: InputDecoration(
+            hintText: strings.isArabic ? 'اكتب وصفًا اختياريًا' : 'Add an optional description',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: Text(strings.isArabic ? 'إلغاء' : 'Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, controller.text.trim()),
+            child: Text(strings.isArabic ? 'حفظ' : 'Save'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (note == null) return;
+    try {
+      await _repository.updateMediaNote(media.id, note.isEmpty ? null : note);
+      await _load();
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString())));
+      }
+    }
+  }
+
+  void _previewImage(ContactMedia media) {
+    final file = File(media.storagePath);
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => Dialog(
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(media.fileName, maxLines: 1, overflow: TextOverflow.ellipsis),
+              const SizedBox(height: 12),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 480),
+                child: Image.file(
+                  file,
+                  fit: BoxFit.contain,
+                  errorBuilder: (_, __, ___) => const Icon(Icons.broken_image_outlined, size: 64),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  String _fileSize(int? bytes) {
+    if (bytes == null) return '';
+    if (bytes < 1024) return '$bytes B';
+    if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
+    return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+  }
+
   IconData _icon(ContactMediaType type) {
     switch (type) {
       case ContactMediaType.image: return Icons.image_outlined;
@@ -127,12 +201,60 @@ class _ContactMediaSectionState extends State<ContactMediaSection> {
       if (_loading) const Center(child: CircularProgressIndicator())
       else if (_error != null) Text(_error!)
       else if (_items.isEmpty) Text(strings.isArabic ? 'لا توجد مرفقات بعد' : 'No attachments yet')
-      else Card(child: Column(children: _items.map((media) => ListTile(
-        leading: Icon(_icon(media.mediaType)),
-        title: Text(media.fileName,maxLines: 1,overflow: TextOverflow.ellipsis),
-        subtitle: Text(media.mediaType.name),
-        trailing: IconButton(icon: const Icon(Icons.delete_outline_rounded),onPressed: () => _delete(media)),
-      )).toList(growable: false))),
+      else Card(
+        child: Column(
+          children: _items.map((media) {
+            final isImage = media.mediaType == ContactMediaType.image;
+            final imageFile = File(media.storagePath);
+            return ListTile(
+              onTap: isImage && imageFile.existsSync()
+                  ? () => _previewImage(media)
+                  : null,
+              leading: isImage
+                  ? ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: Image.file(
+                        imageFile,
+                        width: 48,
+                        height: 48,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) => Icon(_icon(media.mediaType)),
+                      ),
+                    )
+                  : Icon(_icon(media.mediaType)),
+              title: Text(
+                media.fileName,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              subtitle: Text([
+                media.mediaType.name,
+                _fileSize(media.sizeBytes),
+                if ((media.note ?? '').isNotEmpty) media.note!,
+              ].where((value) => value.isNotEmpty).join(' • '),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+              trailing: PopupMenuButton<String>(
+                onSelected: (value) {
+                  if (value == 'note') _editNote(media);
+                  if (value == 'delete') _delete(media);
+                },
+                itemBuilder: (_) => [
+                  PopupMenuItem(
+                    value: 'note',
+                    child: Text(strings.isArabic ? 'تعديل الوصف' : 'Edit note'),
+                  ),
+                  PopupMenuItem(
+                    value: 'delete',
+                    child: Text(strings.isArabic ? 'حذف' : 'Delete'),
+                  ),
+                ],
+              ),
+            );
+          }).toList(growable: false),
+        ),
+      ),
     ]);
   }
 }

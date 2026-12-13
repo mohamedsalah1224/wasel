@@ -6,6 +6,7 @@ import '../controllers/contacts_controller.dart';
 import 'contact_form_screen.dart';
 import 'contact_details_screen.dart';
 import 'archive_screen.dart';
+import 'contact_tags_screen.dart';
 
 class ContactsScreen extends StatefulWidget {
   const ContactsScreen({super.key});
@@ -38,6 +39,13 @@ class _ContactsScreenState extends State<ContactsScreen> {
       appBar: AppBar(
         title: Text(strings.contacts),
         actions: [
+          IconButton(
+            tooltip: strings.isArabic ? 'التصنيفات' : 'Tags',
+            icon: const Icon(Icons.label_outline_rounded),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const ContactTagsScreen()),
+            ),
+          ),
           IconButton(
             tooltip: strings.archive,
             icon: const Icon(Icons.archive_outlined),

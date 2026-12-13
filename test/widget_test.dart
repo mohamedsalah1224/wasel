@@ -36,7 +36,10 @@ void main() {
         child: const WaselApp(),
       ),
     );
-    await tester.pumpAndSettle();
+    // The app may contain repeating animations; advance frames without waiting
+    // for every ticker to become idle.
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(milliseconds: 100));
 
     expect(find.text('الأشخاص'), findsOneWidget);
     expect(find.text('إضافة شخص'), findsOneWidget);

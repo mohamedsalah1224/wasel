@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../../../core/database/wasel_database.dart';
+import '../../../settings/presentation/screens/backup_restore_screen.dart';
+
 import '../../../../core/localization/app_localizations.dart';
 import '../controllers/contacts_controller.dart';
 import '../controllers/contact_tags_controller.dart';
@@ -44,6 +47,17 @@ class _ContactsScreenState extends State<ContactsScreen> {
       appBar: AppBar(
         title: Text(strings.contacts),
         actions: [
+          IconButton(
+            tooltip: strings.isArabic ? 'النسخ الاحتياطي' : 'Backup & restore',
+            icon: const Icon(Icons.backup_outlined),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => BackupRestoreScreen(
+                  database: context.read<WaselDatabase>(),
+                ),
+              ),
+            ),
+          ),
           IconButton(
             tooltip: strings.isArabic ? 'التصنيفات' : 'Tags',
             icon: const Icon(Icons.label_outline_rounded),

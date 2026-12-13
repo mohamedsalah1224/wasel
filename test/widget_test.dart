@@ -5,7 +5,9 @@ import 'package:wasel/app/wasel_app.dart';
 import 'package:wasel/core/database/wasel_database.dart';
 import 'package:wasel/core/settings/app_settings_controller.dart';
 import 'package:wasel/features/contacts/data/repositories/sqlite_contact_repository.dart';
+import 'package:wasel/features/contacts/data/repositories/sqlite_contact_tag_repository.dart';
 import 'package:wasel/features/contacts/presentation/controllers/contacts_controller.dart';
+import 'package:wasel/features/contacts/presentation/controllers/contact_tags_controller.dart';
 
 void main() {
   late WaselDatabase database;
@@ -25,12 +27,16 @@ void main() {
 
   testWidgets('WASEL contacts screen renders in Arabic by default', (tester) async {
     final repository = SqliteContactRepository(database);
+    final tagRepository = SqliteContactTagRepository(database);
     await tester.pumpWidget(
       MultiProvider(
         providers: [
           ChangeNotifierProvider(create: (_) => AppSettingsController()),
           ChangeNotifierProvider(
             create: (_) => ContactsController(repository),
+          ),
+          ChangeNotifierProvider(
+            create: (_) => ContactTagsController(tagRepository),
           ),
         ],
         child: const WaselApp(),

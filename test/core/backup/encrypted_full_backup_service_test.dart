@@ -128,4 +128,54 @@ void main() {
     final contacts = await SqliteContactRepository(targetDatabase).getContacts();
     expect(contacts.map((item) => item.id), ['keep-me']);
   });
+
+  test('keeps existing database unchanged when an encrypted media file is corrupted', () async {
+    await SqliteContactRepository(sourceDatabase).createContact(
+      contact: contact('person-1', 'Hamada'),
+    );
+    final original = File('${sourceMediaDirectory.path}/private-photo.jpg');
+    await original.writeAsBytes([1, 2, 3, 4, 5, 6]);
+    await SqliteContactMediaRepository(sourceDatabase).addMedia(
+      ContactMedia(
+        id: 'media-1',
+        contactId: 'person-1',
+        storagePath: original.path,
+        fileName: 'private-photo.jpg',
+        mediaType: ContactMediaType.image,
+        createdAt: DateTime.utc(2026, 1, 2),
+        sizeBytes: 6,
+      ),
+    );
+    await service(sourceDatabase, sourceMediaDirectory).createBackup(
+      destinationDirectory: encryptedDirectory,
+      passphrase: 'correct horse battery',
+    );
+
+    final encryptedMediaDirectory = Directory('${encryptedDirectory.path}/media');
+    final encryptedMediaFiles = await encryptedMediaDirectory
+        .list()
+        .where((entity) => entity is File)
+        .cast<File>()
+        .toList();
+    expect(encryptedMediaFiles, hasLength(1));
+    final bytes = await encryptedMediaFiles.single.readAsBytes();
+    bytes[bytes.length - 3] ^= 0x40;
+    await encryptedMediaFiles.single.writeAsBytes(bytes);
+
+    await SqliteContactRepository(targetDatabase).createContact(
+      contact: contact('keep-me', 'Existing data'),
+    );
+    await expectLater(
+      service(targetDatabase, targetMediaDirectory).restoreBackup(
+        encryptedDirectory: encryptedDirectory,
+        passphrase: 'correct horse battery',
+      ),
+      throwsA(isA<FormatException>()),
+    );
+    final contacts = await SqliteContactRepository(targetDatabase).getContacts();
+    expect(contacts.map((item) => item.id), ['keep-me']);
+    expect(targetMediaDirectory.listSync(), isEmpty);
+  });
+
 }
+

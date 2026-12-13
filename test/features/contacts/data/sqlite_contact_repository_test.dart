@@ -1,0 +1,99 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:wasel/core/database/wasel_database.dart';
+import 'package:wasel/features/contacts/data/repositories/sqlite_contact_repository.dart';
+import 'package:wasel/features/contacts/domain/entities/contact.dart';
+import 'package:wasel/features/contacts/domain/entities/contact_phone_number.dart';
+
+void main() {
+  late WaselDatabase database;
+  late SqliteContactRepository repository;
+
+  setUpAll(() {
+    sqfliteFfiInit();
+  });
+
+  setUp(() {
+    database = WaselDatabase(
+      factory: databaseFactoryFfi,
+      databasePath: inMemoryDatabasePath,
+    );
+    repository = SqliteContactRepository(database);
+  });
+
+  tearDown(() => database.close());
+
+  Contact makeContact(String id, String name) {
+    final now = DateTime.utc(2026, 1, 1);
+    return Contact(
+      id: id,
+      displayName: name,
+      createdAt: now,
+      updatedAt: now,
+    );
+  }
+
+  test('persists a contact and multiple phone numbers', () async {
+    await repository.createContact(
+      contact: makeContact('c1', 'Hamada'),
+      phoneNumbers: const [
+        ContactPhoneNumber(
+          id: 'p1',
+          contactId: 'c1',
+          value: '+20 100 000 0001',
+          normalizedValue: '+201000000001',
+          isPrimary: true,
+        ),
+        ContactPhoneNumber(
+          id: 'p2',
+          contactId: 'c1',
+          value: '+20 100 000 0002',
+          normalizedValue: '+201000000002',
+        ),
+      ],
+    );
+
+    expect((await repository.getContacts()).single.displayName, 'Hamada');
+    final phones = await repository.getPhoneNumbers('c1');
+    expect(phones, hasLength(2));
+    expect(phones.first.isPrimary, isTrue);
+  });
+
+  test('searches by phone number and archives/restores contacts', () async {
+    await repository.createContact(
+      contact: makeContact('c2', 'Test Person'),
+      phoneNumbers: const [
+        ContactPhoneNumber(
+          id: 'p3',
+          contactId: 'c2',
+          value: '01000000003',
+          normalizedValue: '01000000003',
+        ),
+      ],
+    );
+
+    expect(await repository.getContacts(searchQuery: '00000003'), hasLength(1));
+    await repository.archiveContact('c2');
+    expect(await repository.getContacts(), isEmpty);
+    expect(await repository.getContacts(includeArchived: true), hasLength(1));
+    await repository.restoreContact('c2');
+    expect(await repository.getContacts(), hasLength(1));
+  });
+
+  test('deleting a contact cascades to its phone numbers', () async {
+    await repository.createContact(
+      contact: makeContact('c3', 'Delete Me'),
+      phoneNumbers: const [
+        ContactPhoneNumber(
+          id: 'p4',
+          contactId: 'c3',
+          value: '123',
+          normalizedValue: '123',
+        ),
+      ],
+    );
+
+    await repository.permanentlyDeleteContact('c3');
+    expect(await repository.getPhoneNumbers('c3'), isEmpty);
+  });
+}

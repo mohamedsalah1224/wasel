@@ -1,5 +1,3 @@
-import 'package:sqflite/sqflite.dart';
-
 import '../../../../core/database/wasel_database.dart';
 import '../../../timeline/domain/entities/timeline_entry.dart';
 import '../../domain/entities/call_record.dart';

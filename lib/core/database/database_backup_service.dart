@@ -1,7 +1,5 @@
 import 'dart:convert';
 
-import 'package:sqflite/sqflite.dart';
-
 import 'wasel_database.dart';
 
 /// Creates and restores versioned JSON backups of WASEL's local database.

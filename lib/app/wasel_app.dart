@@ -4,7 +4,7 @@ import 'package:provider/provider.dart';
 import '../core/localization/app_localizations.dart';
 import '../core/settings/app_settings_controller.dart';
 import '../core/theme/app_theme.dart';
-import '../features/dashboard/presentation/dashboard_screen.dart';
+import '../features/contacts/presentation/screens/contacts_screen.dart';
 
 class WaselApp extends StatelessWidget {
   const WaselApp({super.key});
@@ -22,7 +22,7 @@ class WaselApp extends StatelessWidget {
           locale: settings.locale,
           supportedLocales: AppLocalizations.supportedLocales,
           localizationsDelegates: AppLocalizations.localizationsDelegates,
-          home: const DashboardScreen(),
+          home: const ContactsScreen(),
         );
       },
     );

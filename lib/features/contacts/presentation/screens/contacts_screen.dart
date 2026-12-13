@@ -1,0 +1,108 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../../../../core/localization/app_localizations.dart';
+import '../controllers/contacts_controller.dart';
+import 'contact_form_screen.dart';
+import 'contact_details_screen.dart';
+
+class ContactsScreen extends StatefulWidget {
+  const ContactsScreen({super.key});
+
+  @override
+  State<ContactsScreen> createState() => _ContactsScreenState();
+}
+
+class _ContactsScreenState extends State<ContactsScreen> {
+  final _searchController = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) context.read<ContactsController>().load();
+    });
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = AppLocalizations.of(context);
+    return Scaffold(
+      appBar: AppBar(title: Text(strings.contacts)),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => const ContactFormScreen()),
+        ),
+        icon: const Icon(Icons.person_add_alt_1_rounded),
+        label: Text(strings.addPerson),
+      ),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+            child: TextField(
+              controller: _searchController,
+              onChanged: (value) => context.read<ContactsController>().load(query: value),
+              decoration: InputDecoration(
+                hintText: strings.searchHint,
+                prefixIcon: const Icon(Icons.search_rounded),
+                suffixIcon: IconButton(
+                  onPressed: () {
+                    _searchController.clear();
+                    context.read<ContactsController>().load(query: '');
+                  },
+                  icon: const Icon(Icons.close_rounded),
+                ),
+              ),
+            ),
+          ),
+          Expanded(
+            child: Consumer<ContactsController>(
+              builder: (context, controller, _) {
+                if (controller.isLoading && controller.contacts.isEmpty) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                if (controller.error != null) {
+                  return Center(child: Text(controller.error!));
+                }
+                if (controller.contacts.isEmpty) {
+                  return Center(
+                    child: Text(strings.isArabic ? 'لا توجد جهات اتصال بعد' : 'No contacts yet'),
+                  );
+                }
+                return RefreshIndicator(
+                  onRefresh: controller.load,
+                  child: ListView.separated(
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 100),
+                    itemCount: controller.contacts.length,
+                    separatorBuilder: (_, __) => const SizedBox(height: 8),
+                    itemBuilder: (context, index) {
+                      final contact = controller.contacts[index];
+                      return Card(
+                        child: ListTile(
+                          leading: CircleAvatar(child: Text(contact.displayName.characters.first.toUpperCase())),
+                          title: Text(contact.displayName, maxLines: 1, overflow: TextOverflow.ellipsis),
+                          subtitle: Text(contact.notes ?? (strings.isArabic ? 'بدون ملاحظات' : 'No notes')),
+                          trailing: const Icon(Icons.chevron_right_rounded),
+                          onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute(builder: (_) => ContactDetailsScreen(contactId: contact.id)),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

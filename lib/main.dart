@@ -2,14 +2,25 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import 'app/wasel_app.dart';
+import 'core/database/wasel_database.dart';
 import 'core/settings/app_settings_controller.dart';
+import 'features/contacts/data/repositories/sqlite_contact_repository.dart';
+import 'features/contacts/presentation/controllers/contacts_controller.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  final database = WaselDatabase();
+  await database.database;
+  final contactsRepository = SqliteContactRepository(database);
 
   runApp(
-    ChangeNotifierProvider(
-      create: (_) => AppSettingsController(),
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider(create: (_) => AppSettingsController()),
+        ChangeNotifierProvider(
+          create: (_) => ContactsController(contactsRepository),
+        ),
+      ],
       child: const WaselApp(),
     ),
   );

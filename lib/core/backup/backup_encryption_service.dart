@@ -113,7 +113,7 @@ class BackupEncryptionService {
   }) async {
     _validatePassphrase(passphrase);
     if (!await sourceDirectory.exists()) {
-      throw FileSystemException('Backup source directory does not exist.');
+      throw const FileSystemException('Backup source directory does not exist.');
     }
     if (p.equals(
       p.normalize(p.absolute(sourceDirectory.path)),
@@ -182,7 +182,7 @@ class BackupEncryptionService {
     final encryptedRoot = p.normalize(p.absolute(encryptedDirectory.path));
     final destinationRoot = p.normalize(p.absolute(destinationDirectory.path));
     if (!await encryptedDirectory.exists()) {
-      throw FileSystemException('Encrypted backup directory does not exist.');
+      throw const FileSystemException('Encrypted backup directory does not exist.');
     }
     if (p.equals(encryptedRoot, destinationRoot) ||
         p.isWithin(encryptedRoot, destinationRoot)) {

@@ -80,6 +80,36 @@ void main() {
     expect(await repository.getContacts(), hasLength(1));
   });
 
+  test('replaces phone numbers while preserving the contact ID', () async {
+    await repository.createContact(
+      contact: makeContact('c-replace', 'Replace Phones'),
+      phoneNumbers: const [
+        ContactPhoneNumber(
+          id: 'p-old',
+          contactId: 'c-replace',
+          value: '111',
+          normalizedValue: '111',
+          isPrimary: true,
+        ),
+      ],
+    );
+
+    await repository.replacePhoneNumbers('c-replace', const [
+      ContactPhoneNumber(
+        id: 'p-new',
+        contactId: 'c-replace',
+        value: '222',
+        normalizedValue: '222',
+        isPrimary: true,
+      ),
+    ]);
+
+    expect((await repository.getContactById('c-replace'))?.id, 'c-replace');
+    final phones = await repository.getPhoneNumbers('c-replace');
+    expect(phones, hasLength(1));
+    expect(phones.single.value, '222');
+  });
+
   test('deleting a contact cascades to its phone numbers', () async {
     await repository.createContact(
       contact: makeContact('c3', 'Delete Me'),

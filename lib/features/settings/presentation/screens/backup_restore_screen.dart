@@ -9,7 +9,7 @@ import '../../../../core/backup/full_backup_service.dart';
 import '../../../../core/database/database_backup_service.dart';
 import '../../../../core/database/wasel_database.dart';
 import '../../../../core/localization/app_localizations.dart';
-import '../../data/storage/media_files_backup_service.dart';
+import '../../../contacts/data/storage/media_files_backup_service.dart';
 
 class BackupRestoreScreen extends StatefulWidget {
   const BackupRestoreScreen({super.key, required this.database});

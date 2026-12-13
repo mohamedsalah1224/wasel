@@ -1,0 +1,273 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:path/path.dart' as p;
+
+import 'package:cryptography/cryptography.dart';
+import 'package:cryptography/helpers.dart' show randomBytes;
+
+/// Password-based authenticated encryption for portable backup payloads.
+///
+/// Each payload gets a fresh salt and nonce. The password is never stored in
+/// the envelope. AES-256-GCM authenticates the ciphertext and PBKDF2-HMAC-SHA256
+/// derives the key from the user-supplied passphrase.
+class BackupEncryptionService {
+  BackupEncryptionService({
+    AesGcm? cipher,
+    Pbkdf2? keyDerivation,
+  })  : _cipher = cipher ?? AesGcm.with256bits(),
+        _keyDerivation = keyDerivation ??
+            Pbkdf2(
+              macAlgorithm: Hmac.sha256(),
+              iterations: 210000,
+              bits: 256,
+            );
+
+  static const int formatVersion = 1;
+  static const int _saltLength = 16;
+
+  final AesGcm _cipher;
+  final Pbkdf2 _keyDerivation;
+
+  Future<Uint8List> encrypt({
+    required List<int> plaintext,
+    required String passphrase,
+  }) async {
+    _validatePassphrase(passphrase);
+    final kdfSalt = randomBytes(_saltLength);
+    final key = await _deriveKey(passphrase, kdfSalt);
+    final box = await _cipher.encrypt(
+      plaintext,
+      secretKey: key,
+    );
+    final envelope = <String, Object>{
+      'formatVersion': formatVersion,
+      'kdf': 'PBKDF2-HMAC-SHA256',
+      'iterations': 210000,
+      'cipher': 'AES-256-GCM',
+      'salt': base64Encode(kdfSalt),
+      'nonce': base64Encode(box.nonce),
+      'mac': base64Encode(box.mac.bytes),
+      'ciphertext': base64Encode(box.cipherText),
+    };
+    // Keep the generated salt distinct from the cipher nonce.
+    return Uint8List.fromList(utf8.encode(jsonEncode(envelope)));
+  }
+
+  Future<Uint8List> decrypt({
+    required List<int> encrypted,
+    required String passphrase,
+  }) async {
+    _validatePassphrase(passphrase);
+    final decoded = jsonDecode(utf8.decode(encrypted));
+    if (decoded is! Map<String, dynamic> ||
+        decoded['formatVersion'] != formatVersion ||
+        decoded['kdf'] != 'PBKDF2-HMAC-SHA256' ||
+        decoded['iterations'] != 210000 ||
+        decoded['cipher'] != 'AES-256-GCM' ||
+        decoded['salt'] is! String ||
+        decoded['nonce'] is! String ||
+        decoded['mac'] is! String ||
+        decoded['ciphertext'] is! String) {
+      throw const FormatException('Unsupported or malformed encrypted backup.');
+    }
+
+    try {
+      final salt = base64Decode(decoded['salt'] as String);
+      final nonce = base64Decode(decoded['nonce'] as String);
+      final mac = base64Decode(decoded['mac'] as String);
+      final ciphertext = base64Decode(decoded['ciphertext'] as String);
+      if (salt.length != _saltLength || nonce.length != 12 || mac.length != 16) {
+        throw const FormatException('Invalid encrypted backup parameters.');
+      }
+      final key = await _deriveKey(passphrase, salt);
+      final plaintext = await _cipher.decrypt(
+        SecretBox(ciphertext, nonce: nonce, mac: Mac(mac)),
+        secretKey: key,
+      );
+      return Uint8List.fromList(plaintext);
+    } on SecretBoxAuthenticationError {
+      throw const FormatException(
+        'Unable to decrypt backup: passphrase is incorrect or data was modified.',
+      );
+    } on FormatException {
+      rethrow;
+    } catch (_) {
+      throw const FormatException(
+        'Unable to decrypt backup: passphrase is incorrect or data was modified.',
+      );
+    }
+  }
+
+
+  /// Encrypts every regular file in [sourceDirectory] into a separate
+  /// authenticated payload while preserving its relative path.
+  ///
+  /// The file list is itself encrypted as manifest.enc. File names in the
+  /// backup are therefore not exposed by the index.
+  Future<void> encryptDirectory({
+    required Directory sourceDirectory,
+    required Directory destinationDirectory,
+    required String passphrase,
+  }) async {
+    _validatePassphrase(passphrase);
+    if (!await sourceDirectory.exists()) {
+      throw const FileSystemException('Backup source directory does not exist.');
+    }
+    if (p.equals(
+      p.normalize(p.absolute(sourceDirectory.path)),
+      p.normalize(p.absolute(destinationDirectory.path)),
+    )) {
+      throw ArgumentError('Source and destination directories must differ.');
+    }
+
+    await destinationDirectory.create(recursive: true);
+    final sourceRoot = p.normalize(p.absolute(sourceDirectory.path));
+    final destinationRoot = p.normalize(p.absolute(destinationDirectory.path));
+    final relativePaths = <String>[];
+    final createdFiles = <String>[];
+    try {
+      await for (final entity in sourceDirectory.list(recursive: true, followLinks: false)) {
+        if (entity is! File) continue;
+        final absolutePath = p.normalize(p.absolute(entity.path));
+        if (!p.isWithin(sourceRoot, absolutePath)) {
+          throw const FormatException('Source file escapes backup directory.');
+        }
+        final relativePath = p.relative(absolutePath, from: sourceRoot);
+        _validateRelativePath(relativePath);
+        final encryptedRelative = '$relativePath.enc';
+        final outputPath = p.join(destinationRoot, encryptedRelative);
+        await Directory(p.dirname(outputPath)).create(recursive: true);
+        final encryptedBytes = await encrypt(
+          plaintext: await entity.readAsBytes(),
+          passphrase: passphrase,
+        );
+        final output = File(outputPath);
+        await output.writeAsBytes(encryptedBytes, flush: true);
+        createdFiles.add(outputPath);
+        relativePaths.add(relativePath);
+      }
+
+      final manifest = utf8.encode(jsonEncode({
+        'formatVersion': formatVersion,
+        'files': relativePaths,
+      }));
+      final encryptedManifest = await encrypt(
+        plaintext: manifest,
+        passphrase: passphrase,
+      );
+      final manifestFile = File(p.join(destinationRoot, 'manifest.enc'));
+      await manifestFile.writeAsBytes(encryptedManifest, flush: true);
+      createdFiles.add(manifestFile.path);
+    } catch (_) {
+      for (final path in createdFiles) {
+        final file = File(path);
+        if (await file.exists()) await file.delete();
+      }
+      rethrow;
+    }
+  }
+
+  /// Decrypts a directory created by [encryptDirectory].
+  ///
+  /// The encrypted manifest is authenticated before any output files are
+  /// written. Relative paths are validated to prevent directory traversal.
+  Future<void> decryptDirectory({
+    required Directory encryptedDirectory,
+    required Directory destinationDirectory,
+    required String passphrase,
+  }) async {
+    _validatePassphrase(passphrase);
+    final encryptedRoot = p.normalize(p.absolute(encryptedDirectory.path));
+    final destinationRoot = p.normalize(p.absolute(destinationDirectory.path));
+    if (!await encryptedDirectory.exists()) {
+      throw const FileSystemException('Encrypted backup directory does not exist.');
+    }
+    if (p.equals(encryptedRoot, destinationRoot) ||
+        p.isWithin(encryptedRoot, destinationRoot)) {
+      throw ArgumentError('Decrypted output must be outside encrypted backup.');
+    }
+
+    final manifestFile = File(p.join(encryptedRoot, 'manifest.enc'));
+    if (!await manifestFile.exists()) {
+      throw const FormatException('Encrypted backup manifest is missing.');
+    }
+    final manifestBytes = await decrypt(
+      encrypted: await manifestFile.readAsBytes(),
+      passphrase: passphrase,
+    );
+    final decoded = jsonDecode(utf8.decode(manifestBytes));
+    if (decoded is! Map<String, dynamic> ||
+        decoded['formatVersion'] != formatVersion ||
+        decoded['files'] is! List ||
+        (decoded['files'] as List).any((item) => item is! String)) {
+      throw const FormatException('Invalid encrypted backup manifest.');
+    }
+    final paths = (decoded['files'] as List).cast<String>();
+    if (paths.toSet().length != paths.length) {
+      throw const FormatException('Duplicate paths in encrypted backup manifest.');
+    }
+    for (final relativePath in paths) {
+      _validateRelativePath(relativePath);
+    }
+
+    await destinationDirectory.create(recursive: true);
+    final createdFiles = <String>[];
+    try {
+      for (final relativePath in paths) {
+        final encryptedPath = p.normalize(
+          p.join(encryptedRoot, '$relativePath.enc'),
+        );
+        if (!p.isWithin(encryptedRoot, encryptedPath)) {
+          throw const FormatException('Encrypted file path escapes backup directory.');
+        }
+        final encryptedFile = File(encryptedPath);
+        if (!await encryptedFile.exists()) {
+          throw FileSystemException('Encrypted backup file is missing.', encryptedPath);
+        }
+        final plaintext = await decrypt(
+          encrypted: await encryptedFile.readAsBytes(),
+          passphrase: passphrase,
+        );
+        final outputPath = p.normalize(p.join(destinationRoot, relativePath));
+        if (!p.isWithin(destinationRoot, outputPath)) {
+          throw const FormatException('Restore path escapes destination directory.');
+        }
+        await Directory(p.dirname(outputPath)).create(recursive: true);
+        await File(outputPath).writeAsBytes(plaintext, flush: true);
+        createdFiles.add(outputPath);
+      }
+    } catch (_) {
+      for (final path in createdFiles) {
+        final file = File(path);
+        if (await file.exists()) await file.delete();
+      }
+      rethrow;
+    }
+  }
+
+  void _validateRelativePath(String value) {
+    if (value.isEmpty ||
+        p.isAbsolute(value) ||
+        value.split(p.separator).any((segment) => segment == '..' || segment.isEmpty)) {
+      throw const FormatException('Invalid path in encrypted backup.');
+    }
+  }
+
+  Future<SecretKey> _deriveKey(String passphrase, List<int> salt) =>
+      _keyDerivation.deriveKey(
+        secretKey: SecretKey(utf8.encode(passphrase)),
+        nonce: salt,
+      );
+
+  void _validatePassphrase(String passphrase) {
+    if (passphrase.trim().length < 12) {
+      throw ArgumentError.value(
+        passphrase,
+        'passphrase',
+        'Use a passphrase with at least 12 characters.',
+      );
+    }
+  }
+}

@@ -15,12 +15,17 @@ class SqliteContactRepository implements ContactRepository {
   Future<List<Contact>> getContacts({
     String? searchQuery,
     bool includeArchived = false,
+    String? tagId,
   }) async {
     final db = await _database.database;
     final where = <String>[];
     final args = <Object?>[];
 
     if (!includeArchived) where.add('c.is_archived = 0');
+    if (tagId != null) {
+      where.add('EXISTS (SELECT 1 FROM contact_tag_assignments a WHERE a.contact_id = c.id AND a.tag_id = ?)');
+      args.add(tagId);
+    }
     final query = searchQuery?.trim();
     if (query != null && query.isNotEmpty) {
       where.add('''

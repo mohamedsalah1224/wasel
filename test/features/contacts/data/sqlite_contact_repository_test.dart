@@ -2,12 +2,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:wasel/core/database/wasel_database.dart';
 import 'package:wasel/features/contacts/data/repositories/sqlite_contact_repository.dart';
+import 'package:wasel/features/contacts/data/repositories/sqlite_contact_tag_repository.dart';
 import 'package:wasel/features/contacts/domain/entities/contact.dart';
 import 'package:wasel/features/contacts/domain/entities/contact_phone_number.dart';
+import 'package:wasel/features/contacts/domain/entities/contact_tag.dart';
 
 void main() {
   late WaselDatabase database;
   late SqliteContactRepository repository;
+  late SqliteContactTagRepository tags;
 
   setUpAll(() {
     sqfliteFfiInit();
@@ -19,6 +22,7 @@ void main() {
       databasePath: inMemoryDatabasePath,
     );
     repository = SqliteContactRepository(database);
+    tags = SqliteContactTagRepository(database);
   });
 
   tearDown(() => database.close());
@@ -126,4 +130,26 @@ void main() {
     await repository.permanentlyDeleteContact('c3');
     expect(await repository.getPhoneNumbers('c3'), isEmpty);
   });
+  test('filters contacts by assigned tag while preserving text search', () async {
+    await repository.createContact(contact: makeContact('tagged', 'Family member'));
+    await repository.createContact(contact: makeContact('untagged', 'Family friend'));
+    await repository.createContact(contact: makeContact('work', 'Work colleague'));
+    await tags.createTag(ContactTag(
+      id: 'family',
+      name: 'Family',
+      createdAt: DateTime.utc(2026, 1, 1),
+    ));
+    await tags.assignTag(contactId: 'tagged', tagId: 'family');
+    await tags.assignTag(contactId: 'untagged', tagId: 'family');
+
+    final filtered = await repository.getContacts(tagId: 'family');
+    expect(filtered.map((contact) => contact.id).toSet(), {'tagged', 'untagged'});
+
+    final searched = await repository.getContacts(
+      searchQuery: 'member',
+      tagId: 'family',
+    );
+    expect(searched.map((contact) => contact.id), ['tagged']);
+  });
+
 }

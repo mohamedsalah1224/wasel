@@ -15,6 +15,7 @@ class ContactsController extends ChangeNotifier {
   List<Contact> _archivedContacts = [];
   bool _isLoading = false;
   String _query = '';
+  String? _tagId;
   String? _error;
 
   List<Contact> get contacts => List.unmodifiable(_contacts);
@@ -22,6 +23,7 @@ class ContactsController extends ChangeNotifier {
   bool get isLoading => _isLoading;
   String? get error => _error;
   String get query => _query;
+  String? get tagId => _tagId;
 
   Future<void> load({String? query}) async {
     _query = query ?? _query;
@@ -29,13 +31,18 @@ class ContactsController extends ChangeNotifier {
     _error = null;
     notifyListeners();
     try {
-      _contacts = await _repository.getContacts(searchQuery: _query);
+      _contacts = await _repository.getContacts(searchQuery: _query, tagId: _tagId);
     } catch (error) {
       _error = error.toString();
     } finally {
       _isLoading = false;
       notifyListeners();
     }
+  }
+
+  Future<void> filterByTag(String? tagId) async {
+    _tagId = tagId;
+    await load();
   }
 
   Future<void> save({

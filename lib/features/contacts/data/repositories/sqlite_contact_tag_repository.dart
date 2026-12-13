@@ -1,5 +1,4 @@
-import 'package:sqflite/sqflite.dart';
-
+import '../../../timeline/domain/entities/timeline_entry.dart';
 import '../../../../core/database/wasel_database.dart';
 import '../../domain/entities/contact_tag.dart';
 import '../../domain/repositories/contact_tag_repository.dart';
@@ -56,7 +55,23 @@ class SqliteContactTagRepository implements ContactTagRepository {
   @override
   Future<void> deleteTag(String tagId) async {
     final db = await _database.database;
-    await db.delete('contact_tags', where: 'id = ?', whereArgs: [tagId]);
+    await db.transaction((txn) async {
+      final assignments = await txn.query(
+        'contact_tag_assignments',
+        columns: ['contact_id'],
+        where: 'tag_id = ?',
+        whereArgs: [tagId],
+      );
+      for (final assignment in assignments) {
+        final contactId = assignment['contact_id']! as String;
+        await txn.delete(
+          'timeline_entries',
+          where: 'related_entity_id = ? AND event_type = ?',
+          whereArgs: ['$contactId:$tagId', TimelineEventType.tagAssigned.name],
+        );
+      }
+      await txn.delete('contact_tags', where: 'id = ?', whereArgs: [tagId]);
+    });
   }
 
   @override
@@ -65,15 +80,36 @@ class SqliteContactTagRepository implements ContactTagRepository {
     required String tagId,
   }) async {
     final db = await _database.database;
-    await db.insert(
-      'contact_tag_assignments',
-      {
+    final tag = await getTagById(tagId);
+    await db.transaction((txn) async {
+      final existing = await txn.query(
+        'contact_tag_assignments',
+        columns: ['contact_id'],
+        where: 'contact_id = ? AND tag_id = ?',
+        whereArgs: [contactId, tagId],
+        limit: 1,
+      );
+      if (existing.isNotEmpty) return;
+      final assignedAt = DateTime.now().toUtc();
+      await txn.insert(
+        'contact_tag_assignments',
+        {
+          'contact_id': contactId,
+          'tag_id': tagId,
+          'assigned_at': assignedAt.toIso8601String(),
+        },
+      );
+      await txn.insert('timeline_entries', {
+        'id': 'tag-event-$contactId-$tagId',
         'contact_id': contactId,
-        'tag_id': tagId,
-        'assigned_at': DateTime.now().toUtc().toIso8601String(),
-      },
-      conflictAlgorithm: ConflictAlgorithm.ignore,
-    );
+        'event_type': TimelineEventType.tagAssigned.name,
+        'title': 'Tag assigned',
+        'description': tag?.name,
+        'occurred_at': assignedAt.toIso8601String(),
+        'related_entity_id': '$contactId:$tagId',
+        'metadata_json': null,
+      });
+    });
   }
 
   @override
@@ -82,11 +118,18 @@ class SqliteContactTagRepository implements ContactTagRepository {
     required String tagId,
   }) async {
     final db = await _database.database;
-    await db.delete(
-      'contact_tag_assignments',
-      where: 'contact_id = ? AND tag_id = ?',
-      whereArgs: [contactId, tagId],
-    );
+    await db.transaction((txn) async {
+      await txn.delete(
+        'contact_tag_assignments',
+        where: 'contact_id = ? AND tag_id = ?',
+        whereArgs: [contactId, tagId],
+      );
+      await txn.delete(
+        'timeline_entries',
+        where: 'related_entity_id = ? AND event_type = ?',
+        whereArgs: ['$contactId:$tagId', TimelineEventType.tagAssigned.name],
+      );
+    });
   }
 
   @override

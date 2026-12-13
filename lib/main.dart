@@ -9,6 +9,8 @@ import 'features/contacts/data/repositories/sqlite_contact_tag_repository.dart';
 import 'features/contacts/data/repositories/sqlite_contact_media_repository.dart';
 import 'features/timeline/data/repositories/sqlite_timeline_repository.dart';
 import 'features/timeline/domain/repositories/timeline_repository.dart';
+import 'features/call_records/data/repositories/sqlite_call_record_repository.dart';
+import 'features/call_records/domain/repositories/call_record_repository.dart';
 import 'features/contacts/presentation/controllers/contact_tags_controller.dart';
 import 'features/contacts/presentation/controllers/contacts_controller.dart';
 
@@ -20,6 +22,7 @@ Future<void> main() async {
   final tagsRepository = SqliteContactTagRepository(database);
   final mediaRepository = SqliteContactMediaRepository(database);
   final timelineRepository = SqliteTimelineRepository(database);
+  final callRecordRepository = SqliteCallRecordRepository(database);
 
   runApp(
     MultiProvider(
@@ -33,6 +36,7 @@ Future<void> main() async {
         ),
         Provider.value(value: mediaRepository),
         Provider<TimelineRepository>.value(value: timelineRepository),
+        Provider<CallRecordRepository>.value(value: callRecordRepository),
       ],
       child: const WaselApp(),
     ),

@@ -5,6 +5,7 @@ import '../../../../core/localization/app_localizations.dart';
 import '../controllers/contacts_controller.dart';
 import 'contact_form_screen.dart';
 import 'contact_details_screen.dart';
+import 'archive_screen.dart';
 
 class ContactsScreen extends StatefulWidget {
   const ContactsScreen({super.key});
@@ -34,7 +35,18 @@ class _ContactsScreenState extends State<ContactsScreen> {
   Widget build(BuildContext context) {
     final strings = AppLocalizations.of(context);
     return Scaffold(
-      appBar: AppBar(title: Text(strings.contacts)),
+      appBar: AppBar(
+        title: Text(strings.contacts),
+        actions: [
+          IconButton(
+            tooltip: strings.archive,
+            icon: const Icon(Icons.archive_outlined),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const ArchiveScreen()),
+            ),
+          ),
+        ],
+      ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => Navigator.of(context).push(
           MaterialPageRoute(builder: (_) => const ContactFormScreen()),

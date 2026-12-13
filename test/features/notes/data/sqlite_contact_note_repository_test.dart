@@ -118,4 +118,38 @@ void main() {
       throwsStateError,
     );
   });
+  test('keeps note lifecycle synchronized with the contact timeline', () async {
+    await createContact('person-1');
+    final note = makeNote('timeline-note', 'person-1', 'Initial note', 1);
+    await notes.addNote(note);
+
+    var db = await database.database;
+    var events = await db.query(
+      'timeline_entries',
+      where: 'related_entity_id = ?',
+      whereArgs: [note.id],
+    );
+    expect(events, hasLength(1));
+    expect(events.single['event_type'], 'noteAdded');
+
+    await notes.updateNote(note.copyWith(
+      body: 'Edited note',
+      updatedAt: DateTime.utc(2026, 1, 2),
+    ));
+    events = await db.query(
+      'timeline_entries',
+      where: 'related_entity_id = ?',
+      whereArgs: [note.id],
+    );
+    expect(events.single['description'], 'Edited note');
+
+    await notes.deleteNote(note.id);
+    events = await db.query(
+      'timeline_entries',
+      where: 'related_entity_id = ?',
+      whereArgs: [note.id],
+    );
+    expect(events, isEmpty);
+  });
+
 }

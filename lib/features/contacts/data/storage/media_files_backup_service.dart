@@ -30,8 +30,20 @@ class MediaFilesBackupService {
     final managedRoot = p.normalize(p.absolute(managedMediaDirectory.path));
     final filesDirectory = Directory(p.join(backupDirectory.path, 'media'));
     await filesDirectory.create(recursive: true);
+    if ((await filesDirectory.list(followLinks: false).toList()).isNotEmpty) {
+      throw FileSystemException(
+        'Media backup destination must be empty.',
+        filesDirectory.path,
+      );
+    }
+    final mediaIds = media.map((item) => item.id).toSet();
+    if (mediaIds.length != media.length || media.any((item) => item.id.isEmpty)) {
+      throw ArgumentError('Media backup entries must have unique, non-empty IDs.');
+    }
 
     final entries = <Map<String, Object?>>[];
+    final createdFiles = <String>[];
+    try {
     for (final item in media) {
       final sourcePath = p.normalize(p.absolute(item.storagePath));
       if (!p.isWithin(managedRoot, sourcePath)) {
@@ -42,13 +54,15 @@ class MediaFilesBackupService {
         );
       }
       final source = File(sourcePath);
-      if (!await source.exists()) {
+      if (await FileSystemEntity.type(sourcePath, followLinks: false) !=
+          FileSystemEntityType.file) {
         throw FileSystemException('Media file is missing.', sourcePath);
       }
 
       final extension = _safeExtension(sourcePath);
       final backupName = '${_uuid.v4()}$extension';
-      await source.copy(p.join(filesDirectory.path, backupName));
+      final copied = await source.copy(p.join(filesDirectory.path, backupName));
+      createdFiles.add(copied.path);
       entries.add({
         'mediaId': item.id,
         'backupFile': backupName,
@@ -60,8 +74,15 @@ class MediaFilesBackupService {
     await manifest.writeAsString(jsonEncode({
       'formatVersion': formatVersion,
       'files': entries,
-    }));
+    }), flush: true);
     return manifest;
+    } catch (_) {
+      for (final path in createdFiles) {
+        final file = File(path);
+        if (await file.exists()) await file.delete();
+      }
+      rethrow;
+    }
   }
 
   /// Restores bytes under the managed directory with newly generated names.
@@ -118,7 +139,8 @@ class MediaFilesBackupService {
           throw const FormatException('Media backup path escapes its directory.');
         }
         final source = File(sourcePath);
-        if (!await source.exists()) {
+        if (await FileSystemEntity.type(sourcePath, followLinks: false) !=
+            FileSystemEntityType.file) {
           throw FileSystemException('Backed up media file is missing.', sourcePath);
         }
         final destinationPath = p.join(

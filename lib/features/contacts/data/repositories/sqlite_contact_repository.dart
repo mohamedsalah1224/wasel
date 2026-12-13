@@ -3,7 +3,7 @@ import 'package:sqflite/sqflite.dart';
 import '../../domain/entities/contact.dart';
 import '../../domain/entities/contact_phone_number.dart';
 import '../../domain/repositories/contact_repository.dart';
-import '../../../core/database/wasel_database.dart';
+import '../../../../core/database/wasel_database.dart';
 
 /// SQLite-backed, offline-first implementation of [ContactRepository].
 class SqliteContactRepository implements ContactRepository {

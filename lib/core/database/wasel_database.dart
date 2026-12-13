@@ -18,46 +18,78 @@ class WaselDatabase {
     final opened = await factory.openDatabase(
       path,
       options: OpenDatabaseOptions(
-        version: 1,
+        version: 2,
         onConfigure: (db) async {
           await db.execute('PRAGMA foreign_keys = ON');
         },
         onCreate: (db, version) async {
-          await db.execute('''
-            CREATE TABLE contacts (
-              id TEXT PRIMARY KEY NOT NULL,
-              display_name TEXT NOT NULL,
-              notes TEXT,
-              created_at TEXT NOT NULL,
-              updated_at TEXT NOT NULL,
-              is_archived INTEGER NOT NULL DEFAULT 0
-            )
-          ''');
-          await db.execute('''
-            CREATE TABLE contact_phone_numbers (
-              id TEXT PRIMARY KEY NOT NULL,
-              contact_id TEXT NOT NULL,
-              value TEXT NOT NULL,
-              normalized_value TEXT NOT NULL,
-              label TEXT NOT NULL,
-              is_primary INTEGER NOT NULL DEFAULT 0,
-              FOREIGN KEY(contact_id) REFERENCES contacts(id) ON DELETE CASCADE
-            )
-          ''');
-          await db.execute(
-            'CREATE INDEX idx_contacts_display_name ON contacts(display_name COLLATE NOCASE)',
-          );
-          await db.execute(
-            'CREATE INDEX idx_phones_contact_id ON contact_phone_numbers(contact_id)',
-          );
-          await db.execute(
-            'CREATE INDEX idx_phones_normalized ON contact_phone_numbers(normalized_value)',
-          );
+          await _createContactsSchema(db);
+          await _createTagSchema(db);
+        },
+        onUpgrade: (db, oldVersion, newVersion) async {
+          if (oldVersion < 2) await _createTagSchema(db);
         },
       ),
     );
     _database = opened;
     return opened;
+  }
+
+  Future<void> _createContactsSchema(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE contacts (
+        id TEXT PRIMARY KEY NOT NULL,
+        display_name TEXT NOT NULL,
+        notes TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        is_archived INTEGER NOT NULL DEFAULT 0
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE contact_phone_numbers (
+        id TEXT PRIMARY KEY NOT NULL,
+        contact_id TEXT NOT NULL,
+        value TEXT NOT NULL,
+        normalized_value TEXT NOT NULL,
+        label TEXT NOT NULL,
+        is_primary INTEGER NOT NULL DEFAULT 0,
+        FOREIGN KEY(contact_id) REFERENCES contacts(id) ON DELETE CASCADE
+      )
+    ''');
+    await db.execute(
+      'CREATE INDEX idx_contacts_display_name ON contacts(display_name COLLATE NOCASE)',
+    );
+    await db.execute(
+      'CREATE INDEX idx_phones_contact_id ON contact_phone_numbers(contact_id)',
+    );
+    await db.execute(
+      'CREATE INDEX idx_phones_normalized ON contact_phone_numbers(normalized_value)',
+    );
+  }
+
+  Future<void> _createTagSchema(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE contact_tags (
+        id TEXT PRIMARY KEY NOT NULL,
+        name TEXT NOT NULL COLLATE NOCASE UNIQUE,
+        color_value INTEGER,
+        created_at TEXT NOT NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE contact_tag_assignments (
+        contact_id TEXT NOT NULL,
+        tag_id TEXT NOT NULL,
+        assigned_at TEXT NOT NULL,
+        PRIMARY KEY (contact_id, tag_id),
+        FOREIGN KEY(contact_id) REFERENCES contacts(id) ON DELETE CASCADE,
+        FOREIGN KEY(tag_id) REFERENCES contact_tags(id) ON DELETE CASCADE
+      )
+    ''');
+    await db.execute(
+      'CREATE INDEX idx_tag_assignments_tag ON contact_tag_assignments(tag_id)',
+    );
   }
 
   Future<void> close() async {

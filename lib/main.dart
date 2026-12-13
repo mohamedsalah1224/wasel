@@ -31,6 +31,7 @@ Future<void> main() async {
     MultiProvider(
       providers: [
         ChangeNotifierProvider(create: (_) => AppSettingsController()),
+        Provider<WaselDatabase>.value(value: database),
         ChangeNotifierProvider(
           create: (_) => ContactsController(contactsRepository),
         ),

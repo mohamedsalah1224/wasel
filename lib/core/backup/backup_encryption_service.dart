@@ -1,5 +1,8 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
+
+import 'package:path/path.dart' as p;
 
 import 'package:cryptography/cryptography.dart';
 import 'package:cryptography/helpers.dart' show randomBytes;
@@ -94,6 +97,161 @@ class BackupEncryptionService {
       throw const FormatException(
         'Unable to decrypt backup: passphrase is incorrect or data was modified.',
       );
+    }
+  }
+
+
+  /// Encrypts every regular file in [sourceDirectory] into a separate
+  /// authenticated payload while preserving its relative path.
+  ///
+  /// The file list is itself encrypted as manifest.enc. File names in the
+  /// backup are therefore not exposed by the index.
+  Future<void> encryptDirectory({
+    required Directory sourceDirectory,
+    required Directory destinationDirectory,
+    required String passphrase,
+  }) async {
+    _validatePassphrase(passphrase);
+    if (!await sourceDirectory.exists()) {
+      throw FileSystemException('Backup source directory does not exist.');
+    }
+    if (p.equals(
+      p.normalize(p.absolute(sourceDirectory.path)),
+      p.normalize(p.absolute(destinationDirectory.path)),
+    )) {
+      throw ArgumentError('Source and destination directories must differ.');
+    }
+
+    await destinationDirectory.create(recursive: true);
+    final sourceRoot = p.normalize(p.absolute(sourceDirectory.path));
+    final destinationRoot = p.normalize(p.absolute(destinationDirectory.path));
+    final relativePaths = <String>[];
+    final createdFiles = <String>[];
+    try {
+      await for (final entity in sourceDirectory.list(recursive: true, followLinks: false)) {
+        if (entity is! File) continue;
+        final absolutePath = p.normalize(p.absolute(entity.path));
+        if (!p.isWithin(sourceRoot, absolutePath)) {
+          throw const FormatException('Source file escapes backup directory.');
+        }
+        final relativePath = p.relative(absolutePath, from: sourceRoot);
+        _validateRelativePath(relativePath);
+        final encryptedRelative = '$relativePath.enc';
+        final outputPath = p.join(destinationRoot, encryptedRelative);
+        await Directory(p.dirname(outputPath)).create(recursive: true);
+        final encryptedBytes = await encrypt(
+          plaintext: await entity.readAsBytes(),
+          passphrase: passphrase,
+        );
+        final output = File(outputPath);
+        await output.writeAsBytes(encryptedBytes, flush: true);
+        createdFiles.add(outputPath);
+        relativePaths.add(relativePath);
+      }
+
+      final manifest = utf8.encode(jsonEncode({
+        'formatVersion': formatVersion,
+        'files': relativePaths,
+      }));
+      final encryptedManifest = await encrypt(
+        plaintext: manifest,
+        passphrase: passphrase,
+      );
+      final manifestFile = File(p.join(destinationRoot, 'manifest.enc'));
+      await manifestFile.writeAsBytes(encryptedManifest, flush: true);
+      createdFiles.add(manifestFile.path);
+    } catch (_) {
+      for (final path in createdFiles) {
+        final file = File(path);
+        if (await file.exists()) await file.delete();
+      }
+      rethrow;
+    }
+  }
+
+  /// Decrypts a directory created by [encryptDirectory].
+  ///
+  /// The encrypted manifest is authenticated before any output files are
+  /// written. Relative paths are validated to prevent directory traversal.
+  Future<void> decryptDirectory({
+    required Directory encryptedDirectory,
+    required Directory destinationDirectory,
+    required String passphrase,
+  }) async {
+    _validatePassphrase(passphrase);
+    final encryptedRoot = p.normalize(p.absolute(encryptedDirectory.path));
+    final destinationRoot = p.normalize(p.absolute(destinationDirectory.path));
+    if (!await encryptedDirectory.exists()) {
+      throw FileSystemException('Encrypted backup directory does not exist.');
+    }
+    if (p.equals(encryptedRoot, destinationRoot) ||
+        p.isWithin(encryptedRoot, destinationRoot)) {
+      throw ArgumentError('Decrypted output must be outside encrypted backup.');
+    }
+
+    final manifestFile = File(p.join(encryptedRoot, 'manifest.enc'));
+    if (!await manifestFile.exists()) {
+      throw const FormatException('Encrypted backup manifest is missing.');
+    }
+    final manifestBytes = await decrypt(
+      encrypted: await manifestFile.readAsBytes(),
+      passphrase: passphrase,
+    );
+    final decoded = jsonDecode(utf8.decode(manifestBytes));
+    if (decoded is! Map<String, dynamic> ||
+        decoded['formatVersion'] != formatVersion ||
+        decoded['files'] is! List ||
+        (decoded['files'] as List).any((item) => item is! String)) {
+      throw const FormatException('Invalid encrypted backup manifest.');
+    }
+    final paths = (decoded['files'] as List).cast<String>();
+    if (paths.toSet().length != paths.length) {
+      throw const FormatException('Duplicate paths in encrypted backup manifest.');
+    }
+    for (final relativePath in paths) {
+      _validateRelativePath(relativePath);
+    }
+
+    await destinationDirectory.create(recursive: true);
+    final createdFiles = <String>[];
+    try {
+      for (final relativePath in paths) {
+        final encryptedPath = p.normalize(
+          p.join(encryptedRoot, '$relativePath.enc'),
+        );
+        if (!p.isWithin(encryptedRoot, encryptedPath)) {
+          throw const FormatException('Encrypted file path escapes backup directory.');
+        }
+        final encryptedFile = File(encryptedPath);
+        if (!await encryptedFile.exists()) {
+          throw FileSystemException('Encrypted backup file is missing.', encryptedPath);
+        }
+        final plaintext = await decrypt(
+          encrypted: await encryptedFile.readAsBytes(),
+          passphrase: passphrase,
+        );
+        final outputPath = p.normalize(p.join(destinationRoot, relativePath));
+        if (!p.isWithin(destinationRoot, outputPath)) {
+          throw const FormatException('Restore path escapes destination directory.');
+        }
+        await Directory(p.dirname(outputPath)).create(recursive: true);
+        await File(outputPath).writeAsBytes(plaintext, flush: true);
+        createdFiles.add(outputPath);
+      }
+    } catch (_) {
+      for (final path in createdFiles) {
+        final file = File(path);
+        if (await file.exists()) await file.delete();
+      }
+      rethrow;
+    }
+  }
+
+  void _validateRelativePath(String value) {
+    if (value.isEmpty ||
+        p.isAbsolute(value) ||
+        value.split(p.separator).any((segment) => segment == '..' || segment.isEmpty)) {
+      throw const FormatException('Invalid path in encrypted backup.');
     }
   }
 

@@ -9,6 +9,7 @@ class ContactsController extends ChangeNotifier {
   ContactsController(this._repository);
 
   final SqliteContactRepository _repository;
+  SqliteContactRepository get repository => _repository;
   final _uuid = const Uuid();
   List<Contact> _contacts = [];
   bool _isLoading = false;

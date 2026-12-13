@@ -15,7 +15,7 @@ void main() {
 
   setUp(() {
     database = WaselDatabase(
-      databaseFactory: databaseFactoryFfi,
+      factory: databaseFactoryFfi,
       databasePath: inMemoryDatabasePath,
     );
     repository = SqliteContactRepository(database);

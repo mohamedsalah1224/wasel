@@ -58,7 +58,7 @@ class SqliteContactNoteRepository implements ContactNoteRepository {
           : 'contact_id = ? AND body LIKE ?',
       whereArgs: query == null || query.isEmpty
           ? [contactId]
-          : [contactId, '%$query%'],
+          : [contactId, '%${query}%'],
       orderBy: 'updated_at DESC, created_at DESC, rowid DESC',
       limit: limit,
       offset: offset,

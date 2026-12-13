@@ -23,7 +23,7 @@ abstract final class AppTheme {
       colorScheme: scheme,
       scaffoldBackgroundColor:
           isDark ? AppColors.midnight : AppColors.lightBackground,
-      cardTheme: CardThemeData(
+      cardTheme: CardTheme(
         color: isDark ? AppColors.surface : AppColors.lightSurface,
         elevation: 0,
         margin: EdgeInsets.zero,

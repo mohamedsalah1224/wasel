@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../../../core/localization/app_localizations.dart';
 import '../controllers/contacts_controller.dart';
+import '../controllers/contact_tags_controller.dart';
 import 'contact_form_screen.dart';
 import 'contact_details_screen.dart';
 import 'archive_screen.dart';
@@ -17,12 +18,16 @@ class ContactsScreen extends StatefulWidget {
 
 class _ContactsScreenState extends State<ContactsScreen> {
   final _searchController = TextEditingController();
+  String? _selectedTagId;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) context.read<ContactsController>().load();
+      if (mounted) {
+        context.read<ContactsController>().load();
+        context.read<ContactTagsController>().load();
+      }
     });
   }
 
@@ -79,6 +84,33 @@ class _ContactsScreenState extends State<ContactsScreen> {
                   },
                   icon: const Icon(Icons.close_rounded),
                 ),
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            child: Consumer<ContactTagsController>(
+              builder: (context, tagController, _) => DropdownButtonFormField<String?>(
+                value: _selectedTagId,
+                isExpanded: true,
+                decoration: InputDecoration(
+                  prefixIcon: const Icon(Icons.filter_list_rounded),
+                  labelText: strings.isArabic ? 'تصفية حسب التصنيف' : 'Filter by tag',
+                ),
+                items: [
+                  DropdownMenuItem<String?>(
+                    value: null,
+                    child: Text(strings.isArabic ? 'كل الأشخاص' : 'All contacts'),
+                  ),
+                  ...tagController.tags.map((tag) => DropdownMenuItem<String?>(
+                    value: tag.id,
+                    child: Text(tag.name),
+                  )),
+                ],
+                onChanged: (value) {
+                  setState(() => _selectedTagId = value);
+                  context.read<ContactsController>().filterByTag(value);
+                },
               ),
             ),
           ),

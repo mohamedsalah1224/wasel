@@ -18,16 +18,18 @@ class WaselDatabase {
     final opened = await factory.openDatabase(
       path,
       options: OpenDatabaseOptions(
-        version: 2,
+        version: 3,
         onConfigure: (db) async {
           await db.execute('PRAGMA foreign_keys = ON');
         },
         onCreate: (db, version) async {
           await _createContactsSchema(db);
           await _createTagSchema(db);
+          await _createMediaSchema(db);
         },
         onUpgrade: (db, oldVersion, newVersion) async {
           if (oldVersion < 2) await _createTagSchema(db);
+          if (oldVersion < 3) await _createMediaSchema(db);
         },
       ),
     );
@@ -89,6 +91,32 @@ class WaselDatabase {
     ''');
     await db.execute(
       'CREATE INDEX idx_tag_assignments_tag ON contact_tag_assignments(tag_id)',
+    );
+  }
+
+  Future<void> _createMediaSchema(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE contact_media (
+        id TEXT PRIMARY KEY NOT NULL,
+        contact_id TEXT NOT NULL,
+        storage_path TEXT NOT NULL UNIQUE,
+        file_name TEXT NOT NULL,
+        media_type TEXT NOT NULL,
+        mime_type TEXT,
+        size_bytes INTEGER,
+        note TEXT,
+        latitude REAL,
+        longitude REAL,
+        captured_at TEXT,
+        created_at TEXT NOT NULL,
+        FOREIGN KEY(contact_id) REFERENCES contacts(id) ON DELETE CASCADE
+      )
+    ''');
+    await db.execute(
+      'CREATE INDEX idx_contact_media_contact ON contact_media(contact_id, created_at DESC)',
+    );
+    await db.execute(
+      'CREATE INDEX idx_contact_media_type ON contact_media(contact_id, media_type)',
     );
   }
 

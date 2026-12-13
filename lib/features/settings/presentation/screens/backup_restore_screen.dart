@@ -260,7 +260,7 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen> {
                   FilledButton.icon(
                     onPressed: _busy ? null : _createBackup,
                     icon: const Icon(Icons.save_alt_rounded),
-                    label: Text(strings.isArabic ? 'إنشاء نسخة' : 'Create backup'),
+                    label: Text(strings.isArabic ? 'إنشاء نسخة عادية' : 'Create standard backup'),
                   ),
                 ],
               ),

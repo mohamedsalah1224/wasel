@@ -1,3 +1,4 @@
+import '../../../timeline/domain/entities/timeline_entry.dart';
 import '../../../../core/database/wasel_database.dart';
 import '../../domain/entities/contact_media.dart';
 import '../../domain/repositories/contact_media_repository.dart';
@@ -11,7 +12,19 @@ class SqliteContactMediaRepository implements ContactMediaRepository {
   @override
   Future<void> addMedia(ContactMedia media) async {
     final db = await _database.database;
-    await db.insert('contact_media', _toRow(media));
+    await db.transaction((txn) async {
+      await txn.insert('contact_media', _toRow(media));
+      await txn.insert('timeline_entries', {
+        'id': 'media-event-${media.id}',
+        'contact_id': media.contactId,
+        'event_type': TimelineEventType.mediaAdded.name,
+        'title': 'Attachment added',
+        'description': media.fileName,
+        'occurred_at': media.createdAt.toUtc().toIso8601String(),
+        'related_entity_id': media.id,
+        'metadata_json': null,
+      });
+    });
   }
 
   @override
@@ -55,12 +68,25 @@ class SqliteContactMediaRepository implements ContactMediaRepository {
       whereArgs: [mediaId],
     );
     if (changed == 0) throw StateError('Media $mediaId does not exist.');
+    await db.update(
+      'timeline_entries',
+      {'description': note},
+      where: 'related_entity_id = ? AND event_type = ?',
+      whereArgs: [mediaId, TimelineEventType.mediaAdded.name],
+    );
   }
 
   @override
   Future<void> deleteMedia(String mediaId) async {
     final db = await _database.database;
-    await db.delete('contact_media', where: 'id = ?', whereArgs: [mediaId]);
+    await db.transaction((txn) async {
+      await txn.delete('contact_media', where: 'id = ?', whereArgs: [mediaId]);
+      await txn.delete(
+        'timeline_entries',
+        where: 'related_entity_id = ? AND event_type = ?',
+        whereArgs: [mediaId, TimelineEventType.mediaAdded.name],
+      );
+    });
   }
 
   ContactMedia _fromRow(Map<String, Object?> row) => ContactMedia(

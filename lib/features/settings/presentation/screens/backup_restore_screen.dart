@@ -210,14 +210,28 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen> {
       final source = await FilePicker.platform.getDirectoryPath();
       if (source == null) return;
       final appDirectory = await getApplicationDocumentsDirectory();
-      await _service(appDirectory).restoreBackup(
-        backupDirectory: Directory(source),
-      );
+      final selectedDirectory = Directory(source);
+      if (await File(p.join(source, 'manifest.enc')).exists()) {
+        final passphrase = await _askPassphrase(confirm: false);
+        if (passphrase == null || !mounted) return;
+        final temporaryDirectory = await getTemporaryDirectory();
+        await _encryptedService(appDirectory, temporaryDirectory).restoreBackup(
+          encryptedDirectory: selectedDirectory,
+          passphrase: passphrase,
+        );
+      } else {
+        await _service(appDirectory).restoreBackup(
+          backupDirectory: selectedDirectory,
+        );
+      }
       if (!mounted) return;
+      await context.read<ContactsController>().load();
+      await context.read<ContactsController>().loadArchived();
+      await context.read<ContactTagsController>().load();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(strings.isArabic
-            ? 'تمت الاستعادة بنجاح. أعد فتح الشاشة لتحديث البيانات.'
-            : 'Restore completed. Reopen the screen to refresh data.')),
+            ? 'تمت الاستعادة وتحديث البيانات بنجاح'
+            : 'Restore completed and data refreshed successfully')),
       );
     } catch (error) {
       if (mounted) {
@@ -262,6 +276,14 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen> {
                     icon: const Icon(Icons.save_alt_rounded),
                     label: Text(strings.isArabic ? 'إنشاء نسخة عادية' : 'Create standard backup'),
                   ),
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    onPressed: _busy ? null : _createEncryptedBackup,
+                    icon: const Icon(Icons.lock_outline_rounded),
+                    label: Text(strings.isArabic
+                        ? 'إنشاء نسخة مشفرة بكلمة مرور'
+                        : 'Create password-protected backup'),
+                  ),
                 ],
               ),
             ),
@@ -281,8 +303,8 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen> {
                   ),
                   const SizedBox(height: 8),
                   Text(strings.isArabic
-                      ? 'اختر مجلد النسخة الذي يحتوي على ملف wasel_database_backup.json وملف wasel_media_manifest.json ومجلد media.'
-                      : 'Choose the backup folder containing wasel_database_backup.json, wasel_media_manifest.json and the media folder.'),
+                      ? 'اختر مجلد النسخة العادية أو المجلد المشفر. سيُطلب منك كلمة المرور إذا كانت النسخة مشفرة.'
+                      : 'Choose a standard or encrypted backup folder. You will be asked for its passphrase if encrypted.'),
                   const SizedBox(height: 16),
                   OutlinedButton.icon(
                     onPressed: _busy ? null : _restoreBackup,

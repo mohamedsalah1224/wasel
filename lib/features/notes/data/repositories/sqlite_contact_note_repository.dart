@@ -15,7 +15,7 @@ class SqliteContactNoteRepository implements ContactNoteRepository {
     await db.transaction((txn) async {
       await txn.insert('contact_notes', _toRow(note));
       await txn.insert('timeline_entries', {
-        'id': 'note-event-' + note.id,
+        'id': 'note-event-${note.id}',
         'contact_id': note.contactId,
         'event_type': TimelineEventType.noteAdded.name,
         'title': 'Note added',
@@ -58,7 +58,7 @@ class SqliteContactNoteRepository implements ContactNoteRepository {
           : 'contact_id = ? AND body LIKE ?',
       whereArgs: query == null || query.isEmpty
           ? [contactId]
-          : [contactId, '%${query}%'],
+          : [contactId, '%$query%'],
       orderBy: 'updated_at DESC, created_at DESC, rowid DESC',
       limit: limit,
       offset: offset,

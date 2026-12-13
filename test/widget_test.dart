@@ -1,18 +1,44 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:wasel/app/wasel_app.dart';
+import 'package:wasel/core/database/wasel_database.dart';
 import 'package:wasel/core/settings/app_settings_controller.dart';
+import 'package:wasel/features/contacts/data/repositories/sqlite_contact_repository.dart';
+import 'package:wasel/features/contacts/presentation/controllers/contacts_controller.dart';
 
 void main() {
-  testWidgets('WASEL dashboard renders in Arabic by default', (tester) async {
+  late WaselDatabase database;
+
+  setUpAll(() {
+    sqfliteFfiInit();
+  });
+
+  setUp(() {
+    database = WaselDatabase(
+      factory: databaseFactoryFfi,
+      databasePath: inMemoryDatabasePath,
+    );
+  });
+
+  tearDown(() => database.close());
+
+  testWidgets('WASEL contacts screen renders in Arabic by default', (tester) async {
+    final repository = SqliteContactRepository(database);
     await tester.pumpWidget(
-      ChangeNotifierProvider(
-        create: (_) => AppSettingsController(),
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider(create: (_) => AppSettingsController()),
+          ChangeNotifierProvider(
+            create: (_) => ContactsController(repository),
+          ),
+        ],
         child: const WaselApp(),
       ),
     );
+    await tester.pumpAndSettle();
 
-    expect(find.text('WASEL'), findsOneWidget);
-    expect(find.text('كل ملفاتك في مكان واحد'), findsOneWidget);
+    expect(find.text('الأشخاص'), findsOneWidget);
+    expect(find.text('إضافة شخص'), findsOneWidget);
   });
 }

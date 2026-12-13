@@ -49,6 +49,21 @@ class ContactTagsController extends ChangeNotifier {
     await load();
   }
 
+  Future<List<ContactTag>> getTagsForContact(String contactId) =>
+      _repository.getTagsForContact(contactId);
+
+  Future<void> setAssignment({
+    required String contactId,
+    required String tagId,
+    required bool assigned,
+  }) async {
+    if (assigned) {
+      await _repository.assignTag(contactId: contactId, tagId: tagId);
+    } else {
+      await _repository.removeTag(contactId: contactId, tagId: tagId);
+    }
+  }
+
   Future<void> delete(String id) async {
     await _repository.deleteTag(id);
     await load();

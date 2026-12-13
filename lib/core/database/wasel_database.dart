@@ -18,7 +18,7 @@ class WaselDatabase {
     final opened = await factory.openDatabase(
       path,
       options: OpenDatabaseOptions(
-        version: 5,
+        version: 6,
         onConfigure: (db) async {
           await db.execute('PRAGMA foreign_keys = ON');
         },
@@ -28,12 +28,14 @@ class WaselDatabase {
           await _createMediaSchema(db);
           await _createTimelineSchema(db);
           await _createNotesSchema(db);
+          await _createCallRecordsSchema(db);
         },
         onUpgrade: (db, oldVersion, newVersion) async {
           if (oldVersion < 2) await _createTagSchema(db);
           if (oldVersion < 3) await _createMediaSchema(db);
           if (oldVersion < 4) await _createTimelineSchema(db);
           if (oldVersion < 5) await _createNotesSchema(db);
+          if (oldVersion < 6) await _createCallRecordsSchema(db);
         },
       ),
     );
@@ -159,6 +161,27 @@ class WaselDatabase {
     ''');
     await db.execute(
       'CREATE INDEX idx_contact_notes_contact_updated ON contact_notes(contact_id, updated_at DESC)',
+    );
+  }
+
+  Future<void> _createCallRecordsSchema(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE call_records (
+        id TEXT PRIMARY KEY NOT NULL,
+        contact_id TEXT NOT NULL,
+        started_at TEXT NOT NULL,
+        direction TEXT NOT NULL,
+        duration_seconds INTEGER NOT NULL DEFAULT 0,
+        phone_number TEXT,
+        note TEXT,
+        FOREIGN KEY(contact_id) REFERENCES contacts(id) ON DELETE CASCADE
+      )
+    ''');
+    await db.execute(
+      'CREATE INDEX idx_call_records_contact_date ON call_records(contact_id, started_at DESC)',
+    );
+    await db.execute(
+      'CREATE INDEX idx_call_records_direction_date ON call_records(contact_id, direction, started_at DESC)',
     );
   }
 

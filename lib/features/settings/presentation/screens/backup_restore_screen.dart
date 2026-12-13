@@ -205,6 +205,9 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen> {
     );
     if (confirmed != true || !mounted) return;
 
+    final messenger = ScaffoldMessenger.of(context);
+    final contactsController = context.read<ContactsController>();
+    final tagsController = context.read<ContactTagsController>();
     setState(() => _busy = true);
     try {
       final source = await FilePicker.platform.getDirectoryPath();
@@ -225,17 +228,17 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen> {
         );
       }
       if (!mounted) return;
-      await context.read<ContactsController>().load();
-      await context.read<ContactsController>().loadArchived();
-      await context.read<ContactTagsController>().load();
-      ScaffoldMessenger.of(context).showSnackBar(
+      await contactsController.load();
+      await contactsController.loadArchived();
+      await tagsController.load();
+      messenger.showSnackBar(
         SnackBar(content: Text(strings.isArabic
             ? 'تمت الاستعادة وتحديث البيانات بنجاح'
             : 'Restore completed and data refreshed successfully')),
       );
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        messenger.showSnackBar(
           SnackBar(content: Text('${strings.isArabic ? 'فشلت الاستعادة' : 'Restore failed'}: $error')),
         );
       }

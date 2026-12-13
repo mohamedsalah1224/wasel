@@ -31,7 +31,7 @@ void main() {
     expect(stored.parent.path, storageDirectory.path);
     expect(stored.path.endsWith('.jpg'), isTrue);
     expect(await stored.readAsString(), 'sample-image-content');
-    expect(p.basename(stored.path) == 'source photo.jpg', isFalse);
+    expect(stored.path, isNot(contains('source photo')));
   });
 
   test('rejects missing source files', () async {

@@ -82,6 +82,7 @@ class SqliteContactTagRepository implements ContactTagRepository {
     required String tagId,
   }) async {
     final db = await _database.database;
+    final tag = await getTagById(tagId);
     await db.transaction((txn) async {
       final existing = await txn.query(
         'contact_tag_assignments',
@@ -93,19 +94,19 @@ class SqliteContactTagRepository implements ContactTagRepository {
       if (existing.isNotEmpty) return;
       final assignedAt = DateTime.now().toUtc();
       await txn.insert(
-      'contact_tag_assignments',
-      {
-        'contact_id': contactId,
-        'tag_id': tagId,
-        'assigned_at': assignedAt.toIso8601String(),
-      },
+        'contact_tag_assignments',
+        {
+          'contact_id': contactId,
+          'tag_id': tagId,
+          'assigned_at': assignedAt.toIso8601String(),
+        },
       );
       await txn.insert('timeline_entries', {
         'id': 'tag-event-$contactId-$tagId',
         'contact_id': contactId,
         'event_type': TimelineEventType.tagAssigned.name,
         'title': 'Tag assigned',
-        'description': (await getTagById(tagId))?.name,
+        'description': tag?.name,
         'occurred_at': assignedAt.toIso8601String(),
         'related_entity_id': '$contactId:$tagId',
         'metadata_json': null,

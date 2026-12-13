@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:cryptography/cryptography.dart';
+import 'package:cryptography/helpers.dart' show randomBytes;
 
 /// Password-based authenticated encryption for portable backup payloads.
 ///
@@ -31,8 +32,7 @@ class BackupEncryptionService {
     required String passphrase,
   }) async {
     _validatePassphrase(passphrase);
-    final salt = _cipher.newNonce(); // replaced below with an independent KDF salt
-    final kdfSalt = Cryptography.instance.newRandomBytes(_saltLength);
+    final kdfSalt = randomBytes(_saltLength);
     final key = await _deriveKey(passphrase, kdfSalt);
     final box = await _cipher.encrypt(
       plaintext,

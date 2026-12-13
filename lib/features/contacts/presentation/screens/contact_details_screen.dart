@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../core/localization/app_localizations.dart';
-import '../../data/repositories/sqlite_contact_repository.dart';
 import '../../domain/entities/contact.dart';
 import '../../domain/entities/contact_phone_number.dart';
 import '../controllers/contacts_controller.dart';

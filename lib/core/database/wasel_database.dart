@@ -18,7 +18,7 @@ class WaselDatabase {
     final opened = await factory.openDatabase(
       path,
       options: OpenDatabaseOptions(
-        version: 4,
+        version: 5,
         onConfigure: (db) async {
           await db.execute('PRAGMA foreign_keys = ON');
         },
@@ -27,11 +27,13 @@ class WaselDatabase {
           await _createTagSchema(db);
           await _createMediaSchema(db);
           await _createTimelineSchema(db);
+          await _createNotesSchema(db);
         },
         onUpgrade: (db, oldVersion, newVersion) async {
           if (oldVersion < 2) await _createTagSchema(db);
           if (oldVersion < 3) await _createMediaSchema(db);
           if (oldVersion < 4) await _createTimelineSchema(db);
+          if (oldVersion < 5) await _createNotesSchema(db);
         },
       ),
     );
@@ -141,6 +143,22 @@ class WaselDatabase {
     );
     await db.execute(
       'CREATE INDEX idx_timeline_type_date ON timeline_entries(event_type, occurred_at DESC)',
+    );
+  }
+
+  Future<void> _createNotesSchema(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE contact_notes (
+        id TEXT PRIMARY KEY NOT NULL,
+        contact_id TEXT NOT NULL,
+        body TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY(contact_id) REFERENCES contacts(id) ON DELETE CASCADE
+      )
+    ''');
+    await db.execute(
+      'CREATE INDEX idx_contact_notes_contact_updated ON contact_notes(contact_id, updated_at DESC)',
     );
   }
 

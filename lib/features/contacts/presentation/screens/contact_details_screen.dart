@@ -1,0 +1,101 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../../../../core/localization/app_localizations.dart';
+import '../../data/repositories/sqlite_contact_repository.dart';
+import '../../domain/entities/contact.dart';
+import '../../domain/entities/contact_phone_number.dart';
+import '../controllers/contacts_controller.dart';
+import 'contact_form_screen.dart';
+
+class ContactDetailsScreen extends StatelessWidget {
+  const ContactDetailsScreen({super.key, required this.contactId});
+
+  final String contactId;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = AppLocalizations.of(context);
+    final repository = context.read<ContactsController>();
+    return FutureBuilder<_ContactBundle>(
+      future: _load(repository, contactId),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const Scaffold(body: Center(child: CircularProgressIndicator()));
+        }
+        if (snapshot.hasError || !snapshot.hasData) {
+          return Scaffold(appBar: AppBar(), body: Center(child: Text(strings.isArabic ? 'تعذر تحميل الشخص' : 'Could not load person')));
+        }
+        final bundle = snapshot.data!;
+        return Scaffold(
+          appBar: AppBar(
+            title: Text(bundle.contact.displayName),
+            actions: [
+              IconButton(
+                tooltip: strings.isArabic ? 'تعديل' : 'Edit',
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => ContactFormScreen(contactId: contactId)),
+                ),
+                icon: const Icon(Icons.edit_outlined),
+              ),
+              PopupMenuButton<String>(
+                onSelected: (value) async {
+                  if (value == 'archive') {
+                    await context.read<ContactsController>().archive(contactId);
+                    if (context.mounted) Navigator.of(context).pop();
+                  } else if (value == 'delete') {
+                    await context.read<ContactsController>().delete(contactId);
+                    if (context.mounted) Navigator.of(context).pop();
+                  }
+                },
+                itemBuilder: (_) => [
+                  PopupMenuItem(value: 'archive', child: Text(strings.archive)),
+                  PopupMenuItem(value: 'delete', child: Text(strings.isArabic ? 'حذف نهائي' : 'Delete permanently')),
+                ],
+              ),
+            ],
+          ),
+          body: ListView(
+            padding: const EdgeInsets.all(20),
+            children: [
+              CircleAvatar(radius: 38, child: Text(bundle.contact.displayName.characters.first.toUpperCase(), style: Theme.of(context).textTheme.headlineMedium)),
+              const SizedBox(height: 16),
+              Center(child: Text(bundle.contact.displayName, style: Theme.of(context).textTheme.headlineSmall)),
+              const SizedBox(height: 24),
+              Text(strings.isArabic ? 'أرقام الهاتف' : 'Phone numbers', style: Theme.of(context).textTheme.titleMedium),
+              const SizedBox(height: 8),
+              if (bundle.phones.isEmpty) Text(strings.isArabic ? 'لا توجد أرقام' : 'No phone numbers'),
+              ...bundle.phones.map((phone) => Card(
+                child: ListTile(
+                  leading: Icon(phone.isPrimary ? Icons.star_rounded : Icons.phone_outlined),
+                  title: Text(phone.value),
+                  subtitle: Text(phone.label.name),
+                ),
+              )),
+              if ((bundle.contact.notes ?? '').isNotEmpty) ...[
+                const SizedBox(height: 20),
+                Text(strings.isArabic ? 'ملاحظات' : 'Notes', style: Theme.of(context).textTheme.titleMedium),
+                const SizedBox(height: 8),
+                Card(child: Padding(padding: const EdgeInsets.all(16), child: Text(bundle.contact.notes!))),
+              ],
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Future<_ContactBundle> _load(ContactsController controller, String id) async {
+    final repository = controller.repository;
+    final contact = await repository.getContactById(id);
+    if (contact == null) throw StateError('Contact not found');
+    final phones = await repository.getPhoneNumbers(id);
+    return _ContactBundle(contact, phones);
+  }
+}
+
+class _ContactBundle {
+  const _ContactBundle(this.contact, this.phones);
+  final Contact contact;
+  final List<ContactPhoneNumber> phones;
+}

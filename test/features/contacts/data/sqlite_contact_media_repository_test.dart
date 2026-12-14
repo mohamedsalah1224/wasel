@@ -5,11 +5,14 @@ import 'package:wasel/features/contacts/data/repositories/sqlite_contact_media_r
 import 'package:wasel/features/contacts/data/repositories/sqlite_contact_repository.dart';
 import 'package:wasel/features/contacts/domain/entities/contact.dart';
 import 'package:wasel/features/contacts/domain/entities/contact_media.dart';
+import 'package:wasel/features/timeline/data/repositories/sqlite_timeline_repository.dart';
+import 'package:wasel/features/timeline/domain/entities/timeline_entry.dart';
 
 void main() {
   late WaselDatabase database;
   late SqliteContactRepository contacts;
   late SqliteContactMediaRepository media;
+  late SqliteTimelineRepository timeline;
 
   setUpAll(sqfliteFfiInit);
 
@@ -20,6 +23,7 @@ void main() {
     );
     contacts = SqliteContactRepository(database);
     media = SqliteContactMediaRepository(database);
+    timeline = SqliteTimelineRepository(database);
   });
 
   tearDown(() => database.close());
@@ -85,6 +89,12 @@ void main() {
 
     await media.updateMediaNote('media-1', 'Family event');
     expect((await media.getMediaById('media-1'))?.note, 'Family event');
+    final events = await timeline.getEntriesForContact('person-1');
+    final mediaEvent = events.singleWhere(
+      (entry) => entry.relatedEntityId == 'media-1',
+    );
+    expect(mediaEvent.type, TimelineEventType.mediaAdded);
+    expect(mediaEvent.description, 'Family event');
   });
 
   test('deleting contact cascades media metadata', () async {

@@ -61,19 +61,21 @@ class SqliteContactMediaRepository implements ContactMediaRepository {
   @override
   Future<void> updateMediaNote(String mediaId, String? note) async {
     final db = await _database.database;
-    final changed = await db.update(
-      'contact_media',
-      {'note': note},
-      where: 'id = ?',
-      whereArgs: [mediaId],
-    );
-    if (changed == 0) throw StateError('Media $mediaId does not exist.');
-    await db.update(
-      'timeline_entries',
-      {'description': note},
-      where: 'related_entity_id = ? AND event_type = ?',
-      whereArgs: [mediaId, TimelineEventType.mediaAdded.name],
-    );
+    await db.transaction((txn) async {
+      final changed = await txn.update(
+        'contact_media',
+        {'note': note},
+        where: 'id = ?',
+        whereArgs: [mediaId],
+      );
+      if (changed == 0) throw StateError('Media $mediaId does not exist.');
+      await txn.update(
+        'timeline_entries',
+        {'description': note},
+        where: 'related_entity_id = ? AND event_type = ?',
+        whereArgs: [mediaId, TimelineEventType.mediaAdded.name],
+      );
+    });
   }
 
   @override

@@ -19,6 +19,12 @@ abstract interface class ContactRepository {
 
   Future<void> updateContact(Contact contact);
 
+  /// Updates a contact and replaces its phone numbers as one atomic operation.
+  Future<void> updateContactWithPhoneNumbers({
+    required Contact contact,
+    required List<ContactPhoneNumber> phoneNumbers,
+  });
+
   Future<void> replacePhoneNumbers(
     String contactId,
     List<ContactPhoneNumber> phoneNumbers,

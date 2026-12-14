@@ -114,6 +114,47 @@ void main() {
     expect(phones.single.value, '222');
   });
 
+  test('rolls back contact changes when replacing phone numbers fails', () async {
+    await repository.createContact(
+      contact: makeContact('c-atomic', 'Original name'),
+      phoneNumbers: const [
+        ContactPhoneNumber(
+          id: 'p-original',
+          contactId: 'c-atomic',
+          value: '111',
+          normalizedValue: '111',
+          isPrimary: true,
+        ),
+      ],
+    );
+
+    await expectLater(
+      repository.updateContactWithPhoneNumbers(
+        contact: makeContact('c-atomic', 'Changed name'),
+        phoneNumbers: const [
+          ContactPhoneNumber(
+            id: 'p-duplicate',
+            contactId: 'c-atomic',
+            value: '222',
+            normalizedValue: '222',
+          ),
+          ContactPhoneNumber(
+            id: 'p-duplicate',
+            contactId: 'c-atomic',
+            value: '333',
+            normalizedValue: '333',
+          ),
+        ],
+      ),
+      throwsA(isA<DatabaseException>()),
+    );
+
+    expect((await repository.getContactById('c-atomic'))?.displayName, 'Original name');
+    final phones = await repository.getPhoneNumbers('c-atomic');
+    expect(phones, hasLength(1));
+    expect(phones.single.value, '111');
+  });
+
   test('deleting a contact cascades to its phone numbers', () async {
     await repository.createContact(
       contact: makeContact('c3', 'Delete Me'),

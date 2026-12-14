@@ -96,6 +96,18 @@ class _ContactFormScreenState extends State<ContactFormScreen> {
                     decoration: InputDecoration(
                       labelText: strings.isArabic ? 'رقم الهاتف ${entry.key + 1}' : 'Phone ${entry.key + 1}',
                     ),
+                    validator: (value) {
+                      final phone = value?.trim() ?? '';
+                      if (phone.isEmpty) return null;
+                      try {
+                        ContactsController.normalizePhoneNumber(phone);
+                        return null;
+                      } on ArgumentError {
+                        return strings.isArabic
+                            ? 'أدخل رقمًا صحيحًا من 7 إلى 15 رقمًا'
+                            : 'Enter a valid 7–15 digit phone number';
+                      }
+                    },
                   ),
                 ),
                 if (_phones.length > 1)

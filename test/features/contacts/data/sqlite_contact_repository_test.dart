@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:wasel/core/database/wasel_database.dart';
 import 'package:wasel/features/contacts/data/repositories/sqlite_contact_repository.dart';
+import 'package:wasel/features/contacts/presentation/controllers/contacts_controller.dart';
 import 'package:wasel/features/contacts/data/repositories/sqlite_contact_tag_repository.dart';
 import 'package:wasel/features/contacts/domain/entities/contact.dart';
 import 'package:wasel/features/contacts/domain/entities/contact_phone_number.dart';
@@ -36,6 +37,50 @@ void main() {
       updatedAt: now,
     );
   }
+
+  test('normalizes phone punctuation without guessing a country code', () {
+    expect(
+      ContactsController.normalizePhoneNumber(' +20 (100) 000-0001 '),
+      '+201000000001',
+    );
+    expect(
+      ContactsController.normalizePhoneNumber('0100 000 0002'),
+      '01000000002',
+    );
+  });
+
+  test('rejects malformed phone numbers', () {
+    for (final value in ['123', '+20+1000000000', '0100ABC0000', '1234567890123456']) {
+      expect(
+        () => ContactsController.normalizePhoneNumber(value),
+        throwsArgumentError,
+      );
+    }
+  });
+
+  test('rejects duplicate normalized phone numbers before writing', () async {
+    final controller = ContactsController(repository);
+    await expectLater(
+      controller.save(
+        name: 'Duplicate',
+        notes: '',
+        phoneValues: ['+20 100 000 0001', '+201000000001'],
+      ),
+      throwsArgumentError,
+    );
+    expect(await repository.getContacts(), isEmpty);
+    controller.dispose();
+  });
+
+  test('rejects blank contact names before writing', () async {
+    final controller = ContactsController(repository);
+    await expectLater(
+      controller.save(name: '  ', notes: '', phoneValues: []),
+      throwsArgumentError,
+    );
+    expect(await repository.getContacts(), isEmpty);
+    controller.dispose();
+  });
 
   test('persists a contact and multiple phone numbers', () async {
     await repository.createContact(

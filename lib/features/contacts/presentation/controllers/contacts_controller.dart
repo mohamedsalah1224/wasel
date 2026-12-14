@@ -2,13 +2,22 @@ import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../data/repositories/sqlite_contact_repository.dart';
+import '../../data/repositories/sqlite_contact_media_repository.dart';
+import '../../data/storage/local_contact_media_storage.dart';
 import '../../domain/entities/contact.dart';
 import '../../domain/entities/contact_phone_number.dart';
 
 class ContactsController extends ChangeNotifier {
-  ContactsController(this._repository);
+  ContactsController(
+    this._repository, {
+    SqliteContactMediaRepository? mediaRepository,
+    LocalContactMediaStorage? mediaStorage,
+  })  : _mediaRepository = mediaRepository,
+        _mediaStorage = mediaStorage;
 
   final SqliteContactRepository _repository;
+  final SqliteContactMediaRepository? _mediaRepository;
+  final LocalContactMediaStorage? _mediaStorage;
   SqliteContactRepository get repository => _repository;
   final _uuid = const Uuid();
   List<Contact> _contacts = [];
@@ -48,8 +57,8 @@ class ContactsController extends ChangeNotifier {
   /// Normalizes phone punctuation without guessing or rewriting country codes.
   static String normalizePhoneNumber(String value) {
     final trimmed = value.trim();
-    final normalized = trimmed.replaceAll(RegExp(r'[\s().-]'), '');
-    if (!RegExp(r'^\+?[0-9]{7,15}$').hasMatch(normalized)) {
+    final normalized = trimmed.replaceAll(RegExp(r'[\\s().-]'), '');
+    if (!RegExp(r'^\\+?[0-9]{7,15}$').hasMatch(normalized)) {
       throw ArgumentError.value(
         value,
         'phoneNumber',
@@ -130,7 +139,28 @@ class ContactsController extends ChangeNotifier {
   }
 
   Future<void> delete(String id) async {
+    final media = _mediaRepository == null
+        ? const []
+        : await _mediaRepository.getMediaForContact(id);
+
+    // Delete database metadata first. If file cleanup fails, report that the
+    // contact is already deleted so callers do not retry the destructive action.
     await _repository.permanentlyDeleteContact(id);
     await load();
+
+    if (_mediaStorage == null) return;
+    final failures = <Object>[];
+    for (final item in media) {
+      try {
+        await _mediaStorage.deleteFile(item.storagePath);
+      } catch (error) {
+        failures.add(error);
+      }
+    }
+    if (failures.isNotEmpty) {
+      throw StateError(
+        'Contact was deleted, but ${failures.length} attachment file(s) could not be removed.',
+      );
+    }
   }
 }

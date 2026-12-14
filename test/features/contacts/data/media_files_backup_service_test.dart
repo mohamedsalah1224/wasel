@@ -83,4 +83,39 @@ void main() {
     );
     expect(managedDirectory.listSync(), isEmpty);
   });
+
+  test('rejects duplicate media IDs before copying any file', () async {
+    final original = File('${managedDirectory.path}/original.jpg');
+    await original.writeAsString('image-payload');
+    await expectLater(
+      service.createBackup(
+        backupDirectory: backupDirectory,
+        media: [
+          media('duplicate-id', original.path),
+          media('duplicate-id', original.path),
+        ],
+      ),
+      throwsArgumentError,
+    );
+    expect(Directory('${backupDirectory.path}/media').listSync(), isEmpty);
+  });
+
+  test('does not overwrite files in an existing media backup folder', () async {
+    final original = File('${managedDirectory.path}/original.jpg');
+    await original.writeAsString('image-payload');
+    final filesDirectory = Directory('${backupDirectory.path}/media');
+    await filesDirectory.create(recursive: true);
+    final sentinel = File('${filesDirectory.path}/keep.txt');
+    await sentinel.writeAsString('keep');
+    await expectLater(
+      service.createBackup(
+        backupDirectory: backupDirectory,
+        media: [media('media-1', original.path)],
+      ),
+      throwsA(isA<FileSystemException>()),
+    );
+    expect(await sentinel.readAsString(), 'keep');
+  });
+
 }
+

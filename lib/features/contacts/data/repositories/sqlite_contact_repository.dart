@@ -98,6 +98,31 @@ class SqliteContactRepository implements ContactRepository {
   }
 
   @override
+  Future<void> updateContactWithPhoneNumbers({
+    required Contact contact,
+    required List<ContactPhoneNumber> phoneNumbers,
+  }) async {
+    final db = await _database.database;
+    await db.transaction((txn) async {
+      final changed = await txn.update(
+        'contacts',
+        _contactToRow(contact)..remove('id'),
+        where: 'id = ?',
+        whereArgs: [contact.id],
+      );
+      if (changed == 0) {
+        throw StateError('Contact ${contact.id} does not exist.');
+      }
+      await txn.delete(
+        'contact_phone_numbers',
+        where: 'contact_id = ?',
+        whereArgs: [contact.id],
+      );
+      await _insertPhoneNumbers(txn, contact.id, phoneNumbers);
+    });
+  }
+
+  @override
   Future<void> replacePhoneNumbers(
     String contactId,
     List<ContactPhoneNumber> phoneNumbers,

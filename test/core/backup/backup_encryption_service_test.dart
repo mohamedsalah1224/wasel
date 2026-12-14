@@ -241,5 +241,151 @@ void main() {
     }
   });
 
-}
 
+  test('rejects a symbolic-link source directory', () async {
+    final root = await Directory.systemTemp.createTemp('wasel_crypto_source_link_');
+    final outside = Directory('${root.path}/outside');
+    final sourceLink = Link('${root.path}/source');
+    final destination = Directory('${root.path}/encrypted');
+    try {
+      await outside.create();
+      await File('${outside.path}/secret.txt').writeAsString('secret');
+      await sourceLink.create(outside.path);
+
+      await expectLater(
+        service.encryptDirectory(
+          sourceDirectory: Directory(sourceLink.path),
+          destinationDirectory: destination,
+          passphrase: 'a-long-private-passphrase',
+        ),
+        throwsA(isA<FileSystemException>()),
+      );
+      expect(await destination.exists(), isFalse);
+    } finally {
+      if (await root.exists()) await root.delete(recursive: true);
+    }
+  });
+
+  test('rejects a symbolic-link encryption destination', () async {
+    final root = await Directory.systemTemp.createTemp('wasel_crypto_destination_link_');
+    final source = Directory('${root.path}/source');
+    final outside = Directory('${root.path}/outside');
+    final destinationLink = Link('${root.path}/encrypted');
+    try {
+      await source.create();
+      await File('${source.path}/safe.txt').writeAsString('safe');
+      await outside.create();
+      final sentinel = File('${outside.path}/keep.txt');
+      await sentinel.writeAsString('keep me');
+      await destinationLink.create(outside.path);
+
+      await expectLater(
+        service.encryptDirectory(
+          sourceDirectory: source,
+          destinationDirectory: Directory(destinationLink.path),
+          passphrase: 'a-long-private-passphrase',
+        ),
+        throwsA(isA<FileSystemException>()),
+      );
+      expect(await sentinel.readAsString(), 'keep me');
+    } finally {
+      if (await root.exists()) await root.delete(recursive: true);
+    }
+  });
+
+  test('rejects a symbolic-link encrypted backup root', () async {
+    final root = await Directory.systemTemp.createTemp('wasel_crypto_encrypted_root_link_');
+    final source = Directory('${root.path}/source');
+    final encrypted = Directory('${root.path}/encrypted');
+    final encryptedLink = Link('${root.path}/encrypted-link');
+    final restored = Directory('${root.path}/restored');
+    try {
+      await source.create();
+      await File('${source.path}/safe.txt').writeAsString('safe');
+      await service.encryptDirectory(
+        sourceDirectory: source,
+        destinationDirectory: encrypted,
+        passphrase: 'a-long-private-passphrase',
+      );
+      await encryptedLink.create(encrypted.path);
+
+      await expectLater(
+        service.decryptDirectory(
+          encryptedDirectory: Directory(encryptedLink.path),
+          destinationDirectory: restored,
+          passphrase: 'a-long-private-passphrase',
+        ),
+        throwsA(isA<FileSystemException>()),
+      );
+      expect(await restored.exists(), isFalse);
+    } finally {
+      if (await root.exists()) await root.delete(recursive: true);
+    }
+  });
+
+  test('rejects a symbolic-link encrypted manifest', () async {
+    final root = await Directory.systemTemp.createTemp('wasel_crypto_manifest_link_');
+    final source = Directory('${root.path}/source');
+    final encrypted = Directory('${root.path}/encrypted');
+    final outsideManifest = File('${root.path}/outside-manifest.enc');
+    final restored = Directory('${root.path}/restored');
+    try {
+      await source.create();
+      await File('${source.path}/safe.txt').writeAsString('safe');
+      await service.encryptDirectory(
+        sourceDirectory: source,
+        destinationDirectory: encrypted,
+        passphrase: 'a-long-private-passphrase',
+      );
+      await File('${encrypted.path}/manifest.enc').delete();
+      await outsideManifest.writeAsBytes([1, 2, 3]);
+      await Link('${encrypted.path}/manifest.enc').create(outsideManifest.path);
+
+      await expectLater(
+        service.decryptDirectory(
+          encryptedDirectory: encrypted,
+          destinationDirectory: restored,
+          passphrase: 'a-long-private-passphrase',
+        ),
+        throwsA(isA<FormatException>()),
+      );
+      expect(await restored.exists(), isFalse);
+    } finally {
+      if (await root.exists()) await root.delete(recursive: true);
+    }
+  });
+
+  test('rejects symbolic-link parent directories in encrypted payloads', () async {
+    final root = await Directory.systemTemp.createTemp('wasel_crypto_payload_parent_link_');
+    final source = Directory('${root.path}/source');
+    final encrypted = Directory('${root.path}/encrypted');
+    final outsideMedia = Directory('${root.path}/outside-media');
+    final restored = Directory('${root.path}/restored');
+    try {
+      await Directory('${source.path}/media').create(recursive: true);
+      await File('${source.path}/media/photo.bin').writeAsBytes([1, 2, 3]);
+      await service.encryptDirectory(
+        sourceDirectory: source,
+        destinationDirectory: encrypted,
+        passphrase: 'a-long-private-passphrase',
+      );
+
+      await Directory('${encrypted.path}/media').rename(outsideMedia.path);
+      await Link('${encrypted.path}/media').create(outsideMedia.path);
+
+      await expectLater(
+        service.decryptDirectory(
+          encryptedDirectory: encrypted,
+          destinationDirectory: restored,
+          passphrase: 'a-long-private-passphrase',
+        ),
+        throwsA(isA<FileSystemException>()),
+      );
+      expect(await restored.exists(), isTrue);
+      expect(await restored.list(recursive: true).toList(), isEmpty);
+    } finally {
+      if (await root.exists()) await root.delete(recursive: true);
+    }
+  });
+
+}

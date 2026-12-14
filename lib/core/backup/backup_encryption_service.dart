@@ -113,6 +113,7 @@ class BackupEncryptionService {
     required String passphrase,
   }) async {
     _validatePassphrase(passphrase);
+    await _validateRealDirectory(sourceDirectory, createIfMissing: false);
     if (!await sourceDirectory.exists()) {
       throw const FileSystemException('Backup source directory does not exist.');
     }
@@ -184,6 +185,7 @@ class BackupEncryptionService {
     _validatePassphrase(passphrase);
     final encryptedRoot = p.normalize(p.absolute(encryptedDirectory.path));
     final destinationRoot = p.normalize(p.absolute(destinationDirectory.path));
+    await _validateRealDirectory(encryptedDirectory, createIfMissing: false);
     if (!await encryptedDirectory.exists()) {
       throw const FileSystemException('Encrypted backup directory does not exist.');
     }
@@ -194,7 +196,8 @@ class BackupEncryptionService {
     }
 
     final manifestFile = File(p.join(encryptedRoot, 'manifest.enc'));
-    if (!await manifestFile.exists()) {
+    if (await FileSystemEntity.type(manifestFile.path, followLinks: false) !=
+        FileSystemEntityType.file) {
       throw const FormatException('Encrypted backup manifest is missing.');
     }
     final manifestBytes = await decrypt(
@@ -227,6 +230,8 @@ class BackupEncryptionService {
         if (!p.isWithin(encryptedRoot, encryptedPath)) {
           throw const FormatException('Encrypted file path escapes backup directory.');
         }
+        final encryptedParent = p.dirname(encryptedPath);
+        await _validateDirectoryChain(encryptedRoot, encryptedParent);
         final encryptedFile = File(encryptedPath);
         if (await FileSystemEntity.type(encryptedPath, followLinks: false) !=
             FileSystemEntityType.file) {
@@ -265,8 +270,47 @@ class BackupEncryptionService {
     }
   }
 
+  Future<void> _validateRealDirectory(
+    Directory directory, {
+    required bool createIfMissing,
+  }) async {
+    final path = p.normalize(p.absolute(directory.path));
+    var type = await FileSystemEntity.type(path, followLinks: false);
+    if (type == FileSystemEntityType.link ||
+        (type != FileSystemEntityType.directory &&
+            type != FileSystemEntityType.notFound)) {
+      throw FileSystemException('Expected a real directory.', path);
+    }
+    if (type == FileSystemEntityType.notFound && createIfMissing) {
+      await directory.create(recursive: true);
+      type = await FileSystemEntity.type(path, followLinks: false);
+      if (type != FileSystemEntityType.directory) {
+        throw FileSystemException('Expected a real directory.', path);
+      }
+    }
+  }
+
+  Future<void> _validateDirectoryChain(String root, String target) async {
+    if (!p.isWithin(root, target) && !p.equals(root, target)) {
+      throw const FormatException('Encrypted directory path escapes backup root.');
+    }
+    final relative = p.relative(target, from: root);
+    var current = root;
+    if (relative == '.') return;
+    for (final segment in p.split(relative)) {
+      current = p.join(current, segment);
+      if (await FileSystemEntity.type(current, followLinks: false) !=
+          FileSystemEntityType.directory) {
+        throw FileSystemException(
+          'Encrypted backup contains a missing or symbolic-link directory.',
+          current,
+        );
+      }
+    }
+  }
+
   Future<void> _ensureEmptyDirectory(Directory directory) async {
-    await directory.create(recursive: true);
+    await _validateRealDirectory(directory, createIfMissing: true);
     if ((await directory.list(followLinks: false).toList()).isNotEmpty) {
       throw FileSystemException(
         'Backup destination must be an empty directory.',

@@ -80,8 +80,10 @@ class ContactsController extends ChangeNotifier {
     if (existing == null) {
       await _repository.createContact(contact: contact, phoneNumbers: phoneEntities);
     } else {
-      await _repository.updateContact(contact);
-      await _repository.replacePhoneNumbers(contactId, phoneEntities);
+      await _repository.updateContactWithPhoneNumbers(
+        contact: contact,
+        phoneNumbers: phoneEntities,
+      );
     }
     await load();
   }

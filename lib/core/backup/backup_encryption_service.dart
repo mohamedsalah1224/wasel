@@ -26,6 +26,7 @@ class BackupEncryptionService {
 
   static const int formatVersion = 1;
   static const int _saltLength = 16;
+  static const int _maxManifestEntries = 100000;
 
   final AesGcm _cipher;
   final Pbkdf2 _keyDerivation;
@@ -115,20 +116,22 @@ class BackupEncryptionService {
     if (!await sourceDirectory.exists()) {
       throw const FileSystemException('Backup source directory does not exist.');
     }
-    if (p.equals(
-      p.normalize(p.absolute(sourceDirectory.path)),
-      p.normalize(p.absolute(destinationDirectory.path)),
-    )) {
+    final sourceRoot = p.normalize(p.absolute(sourceDirectory.path));
+    final destinationRoot = p.normalize(p.absolute(destinationDirectory.path));
+    if (p.equals(sourceRoot, destinationRoot) ||
+        p.isWithin(sourceRoot, destinationRoot) ||
+        p.isWithin(destinationRoot, sourceRoot)) {
       throw ArgumentError('Source and destination directories must differ.');
     }
 
-    await destinationDirectory.create(recursive: true);
-    final sourceRoot = p.normalize(p.absolute(sourceDirectory.path));
-    final destinationRoot = p.normalize(p.absolute(destinationDirectory.path));
+    await _ensureEmptyDirectory(destinationDirectory);
     final relativePaths = <String>[];
     final createdFiles = <String>[];
     try {
       await for (final entity in sourceDirectory.list(recursive: true, followLinks: false)) {
+        if (entity is Link) {
+          throw const FormatException('Symbolic links are not supported in backups.');
+        }
         if (entity is! File) continue;
         final absolutePath = p.normalize(p.absolute(entity.path));
         if (!p.isWithin(sourceRoot, absolutePath)) {
@@ -185,7 +188,8 @@ class BackupEncryptionService {
       throw const FileSystemException('Encrypted backup directory does not exist.');
     }
     if (p.equals(encryptedRoot, destinationRoot) ||
-        p.isWithin(encryptedRoot, destinationRoot)) {
+        p.isWithin(encryptedRoot, destinationRoot) ||
+        p.isWithin(destinationRoot, encryptedRoot)) {
       throw ArgumentError('Decrypted output must be outside encrypted backup.');
     }
 
@@ -201,6 +205,7 @@ class BackupEncryptionService {
     if (decoded is! Map<String, dynamic> ||
         decoded['formatVersion'] != formatVersion ||
         decoded['files'] is! List ||
+        (decoded['files'] as List).length > _maxManifestEntries ||
         (decoded['files'] as List).any((item) => item is! String)) {
       throw const FormatException('Invalid encrypted backup manifest.');
     }
@@ -212,7 +217,7 @@ class BackupEncryptionService {
       _validateRelativePath(relativePath);
     }
 
-    await destinationDirectory.create(recursive: true);
+    await _ensureEmptyDirectory(destinationDirectory);
     final createdFiles = <String>[];
     try {
       for (final relativePath in paths) {
@@ -223,7 +228,8 @@ class BackupEncryptionService {
           throw const FormatException('Encrypted file path escapes backup directory.');
         }
         final encryptedFile = File(encryptedPath);
-        if (!await encryptedFile.exists()) {
+        if (await FileSystemEntity.type(encryptedPath, followLinks: false) !=
+            FileSystemEntityType.file) {
           throw FileSystemException('Encrypted backup file is missing.', encryptedPath);
         }
         final plaintext = await decrypt(
@@ -248,10 +254,24 @@ class BackupEncryptionService {
   }
 
   void _validateRelativePath(String value) {
+    final segments = value.split(RegExp(r'[/\\\\]'));
     if (value.isEmpty ||
+        value.contains('\u0000') ||
+        value.contains('\\') ||
+        value.contains(':') ||
         p.isAbsolute(value) ||
-        value.split(p.separator).any((segment) => segment == '..' || segment.isEmpty)) {
+        segments.any((segment) => segment == '..' || segment == '.' || segment.isEmpty)) {
       throw const FormatException('Invalid path in encrypted backup.');
+    }
+  }
+
+  Future<void> _ensureEmptyDirectory(Directory directory) async {
+    await directory.create(recursive: true);
+    if ((await directory.list(followLinks: false).toList()).isNotEmpty) {
+      throw FileSystemException(
+        'Backup destination must be an empty directory.',
+        directory.path,
+      );
     }
   }
 

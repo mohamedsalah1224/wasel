@@ -148,4 +148,98 @@ void main() {
       if (await root.exists()) await root.delete(recursive: true);
     }
   });
+
+  test('refuses to write into a non-empty encryption destination', () async {
+    final root = await Directory.systemTemp.createTemp('wasel_crypto_existing_');
+    final source = Directory('${root.path}/source');
+    final destination = Directory('${root.path}/destination');
+    try {
+      await source.create();
+      await destination.create();
+      final sentinel = File('${destination.path}/keep.txt');
+      await sentinel.writeAsString('do not overwrite');
+      await expectLater(
+        service.encryptDirectory(
+          sourceDirectory: source,
+          destinationDirectory: destination,
+          passphrase: 'a-long-private-passphrase',
+        ),
+        throwsA(isA<FileSystemException>()),
+      );
+      expect(await sentinel.readAsString(), 'do not overwrite');
+    } finally {
+      if (await root.exists()) await root.delete(recursive: true);
+    }
+  });
+
+  test('refuses to decrypt into a non-empty destination', () async {
+    final root = await Directory.systemTemp.createTemp('wasel_crypto_restore_existing_');
+    final source = Directory('${root.path}/source');
+    final encrypted = Directory('${root.path}/encrypted');
+    final destination = Directory('${root.path}/destination');
+    try {
+      await source.create();
+      await File('${source.path}/safe.txt').writeAsString('safe');
+      await service.encryptDirectory(
+        sourceDirectory: source,
+        destinationDirectory: encrypted,
+        passphrase: 'a-long-private-passphrase',
+      );
+      await destination.create();
+      final sentinel = File('${destination.path}/keep.txt');
+      await sentinel.writeAsString('keep existing data');
+      await expectLater(
+        service.decryptDirectory(
+          encryptedDirectory: encrypted,
+          destinationDirectory: destination,
+          passphrase: 'a-long-private-passphrase',
+        ),
+        throwsA(isA<FileSystemException>()),
+      );
+      expect(await sentinel.readAsString(), 'keep existing data');
+    } finally {
+      if (await root.exists()) await root.delete(recursive: true);
+    }
+  });
+
+  test('rejects Windows-style traversal paths in encrypted manifests', () async {
+    final root = await Directory.systemTemp.createTemp('wasel_crypto_windows_path_');
+    final source = Directory('${root.path}/source');
+    final encrypted = Directory('${root.path}/encrypted');
+    final restored = Directory('${root.path}/restored');
+    try {
+      await source.create();
+      await File('${source.path}/safe.txt').writeAsString('safe');
+      await service.encryptDirectory(
+        sourceDirectory: source,
+        destinationDirectory: encrypted,
+        passphrase: 'a-long-private-passphrase',
+      );
+      final manifest = await service.decrypt(
+        encrypted: await File('${encrypted.path}/manifest.enc').readAsBytes(),
+        passphrase: 'a-long-private-passphrase',
+      );
+      final decoded = jsonDecode(utf8.decode(manifest)) as Map<String, dynamic>;
+      decoded['files'] = [r'..\\outside.txt'];
+      await File('${encrypted.path}/manifest.enc').writeAsBytes(
+        await service.encrypt(
+          plaintext: utf8.encode(jsonEncode(decoded)),
+          passphrase: 'a-long-private-passphrase',
+        ),
+      );
+      await expectLater(
+        service.decryptDirectory(
+          encryptedDirectory: encrypted,
+          destinationDirectory: restored,
+          passphrase: 'a-long-private-passphrase',
+        ),
+        throwsA(isA<FormatException>()),
+      );
+      expect(await restored.exists(), isFalse);
+    } finally {
+      if (await root.exists()) await root.delete(recursive: true);
+    }
+  });
+
 }
+

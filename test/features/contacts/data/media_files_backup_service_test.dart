@@ -106,7 +106,7 @@ void main() {
     await managedDirectory.rename(realDirectory.path);
     final outside = Directory('${temporaryDirectory.path}/outside-managed');
     await outside.create();
-    await outside.createLink(managedDirectory.path);
+    await Link(managedDirectory.path).create(outside.path);
 
     await expectLater(
       service.createBackup(
@@ -127,7 +127,7 @@ void main() {
     await managedDirectory.rename(realDirectory.path);
     final outside = Directory('${temporaryDirectory.path}/outside-managed');
     await outside.create();
-    await outside.createLink(managedDirectory.path);
+    await Link(managedDirectory.path).create(outside.path);
 
     await expectLater(
       service.restoreBackup(backupDirectory: backupDirectory),

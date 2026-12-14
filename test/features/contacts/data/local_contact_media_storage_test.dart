@@ -51,6 +51,42 @@ void main() {
     expect(await outside.exists(), isTrue);
   });
 
+  test('refuses to import a symbolic link as a source file', () async {
+    final source = File('${tempDirectory.path}/source.txt');
+    await source.writeAsString('private');
+    final linkPath = '${tempDirectory.path}/source-link.txt';
+    try {
+      await Link(linkPath).create(source.path);
+    } on FileSystemException {
+      return; // Symlink creation is unavailable on this platform.
+    }
+
+    expect(
+      () => storage.importFile(linkPath),
+      throwsA(isA<FileSystemException>()),
+    );
+  });
+
+  test('refuses to delete through a symbolic-link parent', () async {
+    final outside = Directory('${tempDirectory.path}/outside');
+    await outside.create();
+    final protected = File('${outside.path}/protected.txt');
+    await protected.writeAsString('keep');
+    await storageDirectory.create();
+    final linkPath = '${storageDirectory.path}/linked';
+    try {
+      await Link(linkPath).create(outside.path);
+    } on FileSystemException {
+      return; // Symlink creation is unavailable on this platform.
+    }
+
+    expect(
+      () => storage.deleteFile('$linkPath/protected.txt'),
+      throwsArgumentError,
+    );
+    expect(await protected.readAsString(), 'keep');
+  });
+
   test('deletes an imported file', () async {
     final source = File('${tempDirectory.path}/source.pdf');
     await source.writeAsString('document');

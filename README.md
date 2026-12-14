@@ -1,72 +1,102 @@
 # WASEL
 
-**WASEL** is an offline-first personal archive that organizes people, call records, media, documents, notes and location context in one place.
+**WASEL** is an offline-first, person-centered personal archive built with Flutter. It keeps contacts and their related records together on the device.
 
-> Foundation status: initial Flutter application shell. Persistence, contact management, media capture, call-record import/integration and cloud backup are planned phases—not implemented yet.
+## Current implementation
 
-## Product principles
+The repository currently includes:
 
-- **Privacy first:** user-controlled local data and explicit permissions.
-- **Offline first:** core workflows should remain useful without a network connection.
-- **Person-centered:** records belong to a stable person profile, not directly to a phone number.
-- **Honest device capability:** call-recording availability depends on Android version, manufacturer and applicable law. WASEL will not hide recording indicators or bypass platform protections.
-- **Recoverable data:** backups, integrity checks and restore flows must be designed together.
+- Contact profiles with stable IDs and multiple phone numbers.
+- Contact archive and restore workflows.
+- Contact tags and tag assignments.
+- Contact media metadata and app-managed local media storage.
+- Call-record entities, SQLite persistence and contact-level call-record presentation.
+- Contact notes and a contact activity timeline.
+- SQLite database backup and restore.
+- Full backup orchestration for database rows and managed media.
+- Password-protected full backups using AES-256-GCM and PBKDF2-HMAC-SHA256.
+- Arabic/English localization foundation, RTL/LTR support, and light/dark themes.
 
-## Foundation stack
+This list describes code present in the repository. It does **not** mean every workflow has been validated on every supported physical device or is ready for public release.
 
-- Flutter / Dart
-- Provider for app-level settings and state
-- Material 3 design system
-- Arabic (RTL) and English (LTR) localization foundation
-- Light and dark themes
-- GoRouter dependency reserved for feature navigation
+## Architecture and product principles
 
-## Repository structure
+- **Offline first:** core records are stored locally in SQLite.
+- **Person centered:** related records use stable contact IDs; phone numbers are not person identifiers.
+- **Privacy first:** permissions should be requested at the point of use and explained.
+- **Honest platform capability:** call-log access and any recording-related capability depend on Android/iOS policies, OS versions, device manufacturers, permissions and applicable law. The app must not bypass platform protections or privacy indicators.
+- **Recoverable data:** backup and restore paths validate input and aim to avoid partial restores.
+- **Layered design:** presentation, domain contracts and data implementations are kept separate; Provider and constructor injection are the preferred composition patterns.
+
+See [the architecture overview](docs/architecture/overview.md) for dependency boundaries and data principles.
+
+## Repository layout
 
 ```
 lib/
-  app/                 # Application composition
+  app/                         # Application composition and navigation
   core/
-    localization/      # Locale support and translated strings
-    settings/          # App preferences
-    theme/             # Brand tokens and Material themes
+    backup/                    # Encrypted and full-backup orchestration
+    database/                  # SQLite database and database backup
+    localization/
+    settings/
+    theme/
   features/
+    call_records/               # Call-record model, repository and UI
+    contacts/                   # Contacts, phones, tags and media
     dashboard/
-      presentation/    # Initial dashboard shell
-test/                  # Automated widget tests
+    notes/
+    settings/                   # Backup and restore UI
+    timeline/
+test/                           # Unit, repository, backup and widget tests
+docs/                           # Architecture and project documentation
 ```
 
-## Getting started
+## Development setup
 
-1. Install the Flutter SDK (Dart 3.3 or newer).
-2. Fetch packages:
+1. Install Flutter and Dart. The CI workflow currently pins Flutter **3.24.5**.
+2. Install dependencies:
 
    ```bash
    flutter pub get
    ```
 
-3. Run static analysis and tests:
+3. Run analysis and automated tests:
 
    ```bash
    flutter analyze
-   flutter test
+   flutter test --reporter expanded
    ```
 
-4. Launch on a connected device or emulator:
+4. Run the app on a device or emulator:
 
    ```bash
    flutter run
    ```
 
-## Planned delivery phases
+The GitHub Actions workflow runs dependency resolution, static analysis and the test suite. A green CI run validates those automated checks; it does not replace physical-device, permission, lifecycle, storage-pressure or release-signing tests.
 
-1. Foundation and design system
-2. Contacts and person profiles
-3. Media, documents and GPS metadata
-4. Lawful call-record discovery/import and supported integrations
-5. Encrypted backup, synchronization and restore
-6. Security, accessibility, performance and release readiness
+## Backup format and recovery
 
-## Security note
+- Standard backup contains a database export and managed media files.
+- Encrypted backup protects its files and manifest with authenticated AES-256-GCM encryption.
+- The current encrypted envelope uses PBKDF2-HMAC-SHA256 with 210,000 iterations.
+- The passphrase is not stored in the backup. If it is lost, the encrypted backup cannot be recovered.
+- Keep an additional copy of important backups in a secure location. Do not store the only backup on the same device.
 
-Never commit API keys, signing keys, personal records, backup encryption keys or production credentials. Use local environment configuration and platform secure storage for secrets.
+## Known validation boundaries
+
+Before a public release, validate at minimum:
+
+- Backup and restore with large media libraries, low free storage, interrupted operations and older backup fixtures.
+- Android and iOS permission behavior and actual call-log availability on supported devices.
+- Media picker, file-provider, scoped-storage and app-lifecycle behavior on physical devices.
+- RTL/LTR layout, accessibility, localization completeness and small-screen behavior.
+- Database migration and restore behavior against representative real-world datasets.
+- Release builds, signing, privacy disclosures and store policy compliance.
+
+Cloud synchronization, server-side accounts and cross-device sync are not claimed as implemented by this repository.
+
+## Security
+
+Never commit API keys, signing keys, personal records, backup passphrases, encryption keys or production credentials. Do not log personal records, phone numbers, media paths or encryption material.

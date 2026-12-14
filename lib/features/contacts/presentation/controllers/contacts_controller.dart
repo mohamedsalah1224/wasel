@@ -57,8 +57,8 @@ class ContactsController extends ChangeNotifier {
   /// Normalizes phone punctuation without guessing or rewriting country codes.
   static String normalizePhoneNumber(String value) {
     final trimmed = value.trim();
-    final normalized = trimmed.replaceAll(RegExp(r'[\\s().-]'), '');
-    if (!RegExp(r'^\\+?[0-9]{7,15}$').hasMatch(normalized)) {
+    final normalized = trimmed.replaceAll(RegExp(r'[\s().-]'), '');
+    if (!RegExp(r'^\+?[0-9]{7,15}$').hasMatch(normalized)) {
       throw ArgumentError.value(
         value,
         'phoneNumber',

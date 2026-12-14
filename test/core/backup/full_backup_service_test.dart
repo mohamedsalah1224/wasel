@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -104,4 +105,52 @@ void main() {
     expect(media.single.storagePath, startsWith(targetMediaDirectory.path));
     expect(await File(media.single.storagePath).readAsString(), 'actual-image-bytes');
   });
+  test('failed database restore preserves existing rows and removes restored media', () async {
+    await SqliteContactRepository(sourceDatabase).createContact(
+      contact: contact('source-person', 'Source record'),
+    );
+    final originalFile = File('${sourceMediaDirectory.path}/photo.jpg');
+    await originalFile.writeAsString('actual-image-bytes');
+    await SqliteContactMediaRepository(sourceDatabase).addMedia(
+      ContactMedia(
+        id: 'media-1',
+        contactId: 'source-person',
+        storagePath: originalFile.path,
+        fileName: 'photo.jpg',
+        mediaType: ContactMediaType.image,
+        createdAt: DateTime.utc(2026, 1, 2),
+        sizeBytes: 18,
+      ),
+    );
+
+    await backupService.createBackup(backupDirectory: backupDirectory);
+    final databaseFile = File(
+      '${backupDirectory.path}/${FullBackupService.databaseBackupFileName}',
+    );
+    final payload = jsonDecode(await databaseFile.readAsString())
+        as Map<String, dynamic>;
+    final tables = payload['tables'] as Map<String, dynamic>;
+    (tables['contacts'] as List).first['unexpected_column'] = 'invalid';
+    await databaseFile.writeAsString(jsonEncode(payload), flush: true);
+
+    await SqliteContactRepository(targetDatabase).createContact(
+      contact: contact('existing-person', 'Keep this record'),
+    );
+    final targetService = FullBackupService(
+      databaseBackup: DatabaseBackupService(targetDatabase),
+      mediaBackup: MediaFilesBackupService(
+        managedMediaDirectory: targetMediaDirectory,
+      ),
+    );
+
+    await expectLater(
+      targetService.restoreBackup(backupDirectory: backupDirectory),
+      throwsFormatException,
+    );
+
+    final contacts = await SqliteContactRepository(targetDatabase).getContacts();
+    expect(contacts.map((item) => item.id), ['existing-person']);
+    expect(await targetMediaDirectory.list(followLinks: false).toList(), isEmpty);
+  });
+
 }

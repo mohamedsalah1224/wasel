@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:wasel/app/wasel_app.dart';
 import 'package:wasel/core/database/wasel_database.dart';
 import 'package:wasel/core/settings/app_settings_controller.dart';
@@ -17,6 +18,7 @@ void main() {
   });
 
   setUp(() {
+    SharedPreferences.setMockInitialValues({});
     database = WaselDatabase(
       factory: databaseFactoryFfi,
       databasePath: inMemoryDatabasePath,
@@ -28,10 +30,11 @@ void main() {
   testWidgets('WASEL contacts screen renders in Arabic by default', (tester) async {
     final repository = SqliteContactRepository(database);
     final tagRepository = SqliteContactTagRepository(database);
+    final settings = await AppSettingsController.load();
     await tester.pumpWidget(
       MultiProvider(
         providers: [
-          ChangeNotifierProvider(create: (_) => AppSettingsController()),
+          ChangeNotifierProvider.value(value: settings),
           ChangeNotifierProvider(
             create: (_) => ContactsController(repository),
           ),

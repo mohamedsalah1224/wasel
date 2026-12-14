@@ -1,7 +1,12 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:wasel/core/database/wasel_database.dart';
 import 'package:wasel/features/contacts/data/repositories/sqlite_contact_repository.dart';
+import 'package:wasel/features/contacts/data/repositories/sqlite_contact_media_repository.dart';
+import 'package:wasel/features/contacts/data/storage/local_contact_media_storage.dart';
+import 'package:wasel/features/contacts/domain/entities/contact_media.dart';
 import 'package:wasel/features/contacts/presentation/controllers/contacts_controller.dart';
 import 'package:wasel/features/contacts/data/repositories/sqlite_contact_tag_repository.dart';
 import 'package:wasel/features/contacts/domain/entities/contact.dart';
@@ -216,6 +221,36 @@ void main() {
     await repository.permanentlyDeleteContact('c3');
     expect(await repository.getPhoneNumbers('c3'), isEmpty);
   });
+
+  test('permanent contact deletion removes managed attachment files', () async {
+    final temp = await Directory.systemTemp.createTemp('wasel-contact-delete-');
+    addTearDown(() => temp.delete(recursive: true));
+    final mediaFile = File('${temp.path}/attachment.jpg');
+    await mediaFile.writeAsBytes([1, 2, 3]);
+    final mediaRepository = SqliteContactMediaRepository(database);
+    await repository.createContact(contact: makeContact('with-media', 'With media'));
+    await mediaRepository.addMedia(ContactMedia(
+      id: 'media-to-delete',
+      contactId: 'with-media',
+      storagePath: mediaFile.path,
+      fileName: 'attachment.jpg',
+      mediaType: ContactMediaType.image,
+      createdAt: DateTime.utc(2026, 1, 1),
+    ));
+
+    final controller = ContactsController(
+      repository,
+      mediaRepository: mediaRepository,
+      mediaStorage: LocalContactMediaStorage(rootDirectory: temp),
+    );
+    await controller.delete('with-media');
+
+    expect(await repository.getContactById('with-media'), isNull);
+    expect(await mediaRepository.getMediaForContact('with-media'), isEmpty);
+    expect(await mediaFile.exists(), isFalse);
+    controller.dispose();
+  });
+
   test('filters contacts by assigned tag while preserving text search', () async {
     await repository.createContact(contact: makeContact('tagged', 'Family member'));
     await repository.createContact(contact: makeContact('untagged', 'Family friend'));

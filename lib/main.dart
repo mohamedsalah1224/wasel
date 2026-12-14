@@ -1,4 +1,8 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
 
 import 'app/wasel_app.dart';
@@ -7,6 +11,7 @@ import 'core/settings/app_settings_controller.dart';
 import 'features/contacts/data/repositories/sqlite_contact_repository.dart';
 import 'features/contacts/data/repositories/sqlite_contact_tag_repository.dart';
 import 'features/contacts/data/repositories/sqlite_contact_media_repository.dart';
+import 'features/contacts/data/storage/local_contact_media_storage.dart';
 import 'features/timeline/data/repositories/sqlite_timeline_repository.dart';
 import 'features/timeline/domain/repositories/timeline_repository.dart';
 import 'features/call_records/data/repositories/sqlite_call_record_repository.dart';
@@ -23,6 +28,10 @@ Future<void> main() async {
   final contactsRepository = SqliteContactRepository(database);
   final tagsRepository = SqliteContactTagRepository(database);
   final mediaRepository = SqliteContactMediaRepository(database);
+  final appDocuments = await getApplicationDocumentsDirectory();
+  final mediaStorage = LocalContactMediaStorage(
+    rootDirectory: Directory(p.join(appDocuments.path, 'wasel_media')),
+  );
   final timelineRepository = SqliteTimelineRepository(database);
   final callRecordRepository = SqliteCallRecordRepository(database);
   final noteRepository = SqliteContactNoteRepository(database);
@@ -33,7 +42,11 @@ Future<void> main() async {
         ChangeNotifierProvider(create: (_) => AppSettingsController()),
         Provider<WaselDatabase>.value(value: database),
         ChangeNotifierProvider(
-          create: (_) => ContactsController(contactsRepository),
+          create: (_) => ContactsController(
+            contactsRepository,
+            mediaRepository: mediaRepository,
+            mediaStorage: mediaStorage,
+          ),
         ),
         ChangeNotifierProvider(
           create: (_) => ContactTagsController(tagsRepository),

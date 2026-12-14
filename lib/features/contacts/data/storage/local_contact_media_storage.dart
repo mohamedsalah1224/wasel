@@ -37,7 +37,7 @@ class LocalContactMediaStorage {
     await _validateRoot();
 
     final destination = File(
-      p.join(rootDirectory.path, '\${_uuid.v4()}$safeExtension'),
+      p.join(rootDirectory.path, _uuid.v4() + safeExtension),
     );
     await source.copy(destination.path);
     return destination.path;

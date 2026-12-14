@@ -100,6 +100,42 @@ void main() {
     expect(Directory('${backupDirectory.path}/media').listSync(), isEmpty);
   });
 
+
+  test('rejects a symlinked managed root before creating a backup', () async {
+    final realDirectory = Directory('${temporaryDirectory.path}/real-managed');
+    await managedDirectory.rename(realDirectory.path);
+    final outside = Directory('${temporaryDirectory.path}/outside-managed');
+    await outside.create();
+    await Link(managedDirectory.path).create(outside.path);
+
+    await expectLater(
+      service.createBackup(
+        backupDirectory: backupDirectory,
+        media: const [],
+      ),
+      throwsA(isA<FileSystemException>()),
+    );
+    expect(outside.listSync(), isEmpty);
+  });
+
+  test('rejects a symlinked managed root before restoring files', () async {
+    await Directory('${backupDirectory.path}/media').create(recursive: true);
+    await File('${backupDirectory.path}/wasel_media_manifest.json').writeAsString(
+      jsonEncode({'formatVersion': 1, 'files': []}),
+    );
+    final realDirectory = Directory('${temporaryDirectory.path}/real-managed');
+    await managedDirectory.rename(realDirectory.path);
+    final outside = Directory('${temporaryDirectory.path}/outside-managed');
+    await outside.create();
+    await Link(managedDirectory.path).create(outside.path);
+
+    await expectLater(
+      service.restoreBackup(backupDirectory: backupDirectory),
+      throwsA(isA<FileSystemException>()),
+    );
+    expect(outside.listSync(), isEmpty);
+  });
+
   test('does not overwrite files in an existing media backup folder', () async {
     final original = File('${managedDirectory.path}/original.jpg');
     await original.writeAsString('image-payload');

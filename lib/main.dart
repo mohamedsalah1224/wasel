@@ -23,6 +23,7 @@ import 'features/contacts/presentation/controllers/contacts_controller.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  final settingsController = await AppSettingsController.load();
   final database = WaselDatabase();
   await database.database;
   final contactsRepository = SqliteContactRepository(database);
@@ -39,7 +40,7 @@ Future<void> main() async {
   runApp(
     MultiProvider(
       providers: [
-        ChangeNotifierProvider(create: (_) => AppSettingsController()),
+        ChangeNotifierProvider.value(value: settingsController),
         Provider<WaselDatabase>.value(value: database),
         ChangeNotifierProvider(
           create: (_) => ContactsController(

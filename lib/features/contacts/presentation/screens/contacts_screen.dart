@@ -5,6 +5,7 @@ import '../../../../core/database/wasel_database.dart';
 import '../../../settings/presentation/screens/backup_restore_screen.dart';
 
 import '../../../../core/localization/app_localizations.dart';
+import '../../../../core/settings/app_settings_controller.dart';
 import '../controllers/contacts_controller.dart';
 import '../controllers/contact_tags_controller.dart';
 import 'contact_form_screen.dart';
@@ -47,6 +48,22 @@ class _ContactsScreenState extends State<ContactsScreen> {
       appBar: AppBar(
         title: Text(strings.contacts),
         actions: [
+          IconButton(
+            tooltip: strings.language,
+            icon: const Icon(Icons.language_rounded),
+            onPressed: () => context.read<AppSettingsController>().toggleLocale(),
+          ),
+          IconButton(
+            tooltip: context.read<AppSettingsController>().themeMode == ThemeMode.dark
+                ? strings.lightMode
+                : strings.darkMode,
+            icon: Icon(
+              context.read<AppSettingsController>().themeMode == ThemeMode.dark
+                  ? Icons.light_mode_rounded
+                  : Icons.dark_mode_rounded,
+            ),
+            onPressed: () => context.read<AppSettingsController>().toggleThemeMode(),
+          ),
           IconButton(
             tooltip: strings.isArabic ? 'النسخ الاحتياطي' : 'Backup & restore',
             icon: const Icon(Icons.backup_outlined),

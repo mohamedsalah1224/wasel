@@ -30,7 +30,7 @@ class LocalContactMediaStorage {
 
     final source = File(sourcePath);
     final extension = p.extension(source.path).toLowerCase();
-    final safeExtension = RegExp(r'^\.[a-z0-9]{1,10}.hasMatch(extension)
+    final safeExtension = RegExp(r'^\.[a-z0-9]{1,10}$').hasMatch(extension)
         ? extension
         : '';
     await rootDirectory.create(recursive: true);

@@ -100,7 +100,6 @@ void main() {
     expect(Directory('${backupDirectory.path}/media').listSync(), isEmpty);
   });
 
-
   test('rejects a symlinked managed root before creating a backup', () async {
     final realDirectory = Directory('${temporaryDirectory.path}/real-managed');
     await managedDirectory.rename(realDirectory.path);
@@ -153,5 +152,95 @@ void main() {
     expect(await sentinel.readAsString(), 'keep');
   });
 
-}
+  test('rejects a symlinked media directory during restore', () async {
+    final outside = Directory('${temporaryDirectory.path}/outside-media');
+    await outside.create();
+    final externalPayload = File('${outside.path}/payload.jpg');
+    await externalPayload.writeAsString('outside-secret');
+    await backupDirectory.create();
+    await Link('${backupDirectory.path}/media').create(outside.path);
+    await File('${backupDirectory.path}/wasel_media_manifest.json').writeAsString(
+      jsonEncode({
+        'formatVersion': 1,
+        'files': [
+          {'mediaId': 'media-1', 'backupFile': 'payload.jpg'},
+        ],
+      }),
+    );
 
+    await expectLater(
+      service.restoreBackup(backupDirectory: backupDirectory),
+      throwsA(isA<FileSystemException>()),
+    );
+    expect(managedDirectory.listSync(), isEmpty);
+    expect(await externalPayload.readAsString(), 'outside-secret');
+  });
+
+  test('rejects a symlinked backup directory before reading its manifest', () async {
+    final outside = Directory('${temporaryDirectory.path}/outside-backup');
+    await outside.create();
+    await File('${outside.path}/wasel_media_manifest.json').writeAsString(
+      jsonEncode({'formatVersion': 1, 'files': []}),
+    );
+    await Link(backupDirectory.path).create(outside.path);
+
+    await expectLater(
+      service.restoreBackup(backupDirectory: backupDirectory),
+      throwsA(isA<FileSystemException>()),
+    );
+    expect(managedDirectory.listSync(), isEmpty);
+  });
+
+  test('rejects a symlinked manifest during restore', () async {
+    final outsideManifest = File('${temporaryDirectory.path}/outside-manifest.json');
+    await outsideManifest.writeAsString(
+      jsonEncode({'formatVersion': 1, 'files': []}),
+    );
+    await Directory('${backupDirectory.path}/media').create(recursive: true);
+    await Link('${backupDirectory.path}/wasel_media_manifest.json')
+        .create(outsideManifest.path);
+
+    await expectLater(
+      service.restoreBackup(backupDirectory: backupDirectory),
+      throwsA(isA<FileSystemException>()),
+    );
+    expect(managedDirectory.listSync(), isEmpty);
+  });
+
+  test('rejects a symlinked media destination during backup', () async {
+    final original = File('${managedDirectory.path}/original.jpg');
+    await original.writeAsString('image-payload');
+    final outside = Directory('${temporaryDirectory.path}/outside-media');
+    await outside.create();
+    await Link('${backupDirectory.path}/media').create(outside.path);
+
+    await expectLater(
+      service.createBackup(
+        backupDirectory: backupDirectory,
+        media: [media('media-1', original.path)],
+      ),
+      throwsA(isA<FileSystemException>()),
+    );
+    expect(outside.listSync(), isEmpty);
+  });
+
+  test('rejects a symlinked manifest destination during backup', () async {
+    final original = File('${managedDirectory.path}/original.jpg');
+    await original.writeAsString('image-payload');
+    final outsideManifest = File('${temporaryDirectory.path}/outside-manifest.json');
+    await outsideManifest.writeAsString('preserve-this');
+    await Directory('${backupDirectory.path}/media').create(recursive: true);
+    await Link('${backupDirectory.path}/wasel_media_manifest.json')
+        .create(outsideManifest.path);
+
+    await expectLater(
+      service.createBackup(
+        backupDirectory: backupDirectory,
+        media: [media('media-1', original.path)],
+      ),
+      throwsA(isA<FileSystemException>()),
+    );
+    expect(await outsideManifest.readAsString(), 'preserve-this');
+    expect(Directory('${backupDirectory.path}/media').listSync(), isEmpty);
+  });
+}

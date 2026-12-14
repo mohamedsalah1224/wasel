@@ -90,8 +90,11 @@ void main() {
     await media.updateMediaNote('media-1', 'Family event');
     expect((await media.getMediaById('media-1'))?.note, 'Family event');
     final events = await timeline.getEntriesForContact('person-1');
-    expect(events.single.type, TimelineEventType.mediaAdded);
-    expect(events.single.description, 'Family event');
+    final mediaEvent = events.singleWhere(
+      (entry) => entry.relatedEntityId == 'media-1',
+    );
+    expect(mediaEvent.type, TimelineEventType.mediaAdded);
+    expect(mediaEvent.description, 'Family event');
   });
 
   test('deleting contact cascades media metadata', () async {

@@ -235,7 +235,8 @@ void main() {
         ),
         throwsA(isA<FormatException>()),
       );
-      expect(await restored.exists(), isFalse);
+      expect(await restored.exists(), isTrue);
+      expect(await restored.list(recursive: true).toList(), isEmpty);
     } finally {
       if (await root.exists()) await root.delete(recursive: true);
     }

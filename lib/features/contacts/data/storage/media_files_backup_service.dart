@@ -28,6 +28,7 @@ class MediaFilesBackupService {
     required List<ContactMedia> media,
   }) async {
     final managedRoot = p.normalize(p.absolute(managedMediaDirectory.path));
+    await _validateManagedRoot(createIfMissing: false);
     final filesDirectory = Directory(p.join(backupDirectory.path, 'media'));
     await filesDirectory.create(recursive: true);
     if ((await filesDirectory.list(followLinks: false).toList()).isNotEmpty) {
@@ -46,7 +47,9 @@ class MediaFilesBackupService {
     try {
     for (final item in media) {
       final sourcePath = p.normalize(p.absolute(item.storagePath));
-      if (!p.isWithin(managedRoot, sourcePath)) {
+      if (!p.isWithin(managedRoot, sourcePath) ||
+          p.equals(managedRoot, sourcePath) ||
+          p.dirname(sourcePath) != managedRoot) {
         throw ArgumentError.value(
           item.storagePath,
           'media.storagePath',
@@ -124,7 +127,7 @@ class MediaFilesBackupService {
       validated.add((id: id, backupFile: name));
     }
 
-    await managedMediaDirectory.create(recursive: true);
+    await _validateManagedRoot(createIfMissing: true);
     final backupFilesRoot = p.normalize(
       p.absolute(p.join(backupDirectory.path, 'media')),
     );
@@ -159,6 +162,32 @@ class MediaFilesBackupService {
       rethrow;
     }
     return restored;
+  }
+
+
+  /// Ensures the managed directory is a real directory, never a symlink.
+  /// Media imports are stored as direct children, so nested paths are rejected.
+  Future<void> _validateManagedRoot({required bool createIfMissing}) async {
+    final root = p.normalize(p.absolute(managedMediaDirectory.path));
+    var type = await FileSystemEntity.type(root, followLinks: false);
+    if (type == FileSystemEntityType.link ||
+        (type != FileSystemEntityType.directory &&
+            type != FileSystemEntityType.notFound)) {
+      throw FileSystemException(
+        'Managed media root must be a real directory.',
+        root,
+      );
+    }
+    if (type == FileSystemEntityType.notFound && createIfMissing) {
+      await managedMediaDirectory.create(recursive: true);
+      type = await FileSystemEntity.type(root, followLinks: false);
+      if (type != FileSystemEntityType.directory) {
+        throw FileSystemException(
+          'Managed media root must be a real directory.',
+          root,
+        );
+      }
+    }
   }
 
   String _safeExtension(String path) {

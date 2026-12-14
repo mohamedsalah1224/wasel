@@ -83,21 +83,23 @@ class SqliteCallRecordRepository implements CallRecordRepository {
   @override
   Future<void> updateCallRecordNote(String recordId, String? note) async {
     final db = await _database.database;
-    final changed = await db.update(
-      'call_records',
-      {'note': note},
-      where: 'id = ?',
-      whereArgs: [recordId],
-    );
-    if (changed == 0) {
-      throw StateError('Call record $recordId does not exist.');
-    }
-    await db.update(
-      'timeline_entries',
-      {'description': note},
-      where: 'related_entity_id = ? AND event_type = ?',
-      whereArgs: [recordId, TimelineEventType.call.name],
-    );
+    await db.transaction((txn) async {
+      final changed = await txn.update(
+        'call_records',
+        {'note': note},
+        where: 'id = ?',
+        whereArgs: [recordId],
+      );
+      if (changed == 0) {
+        throw StateError('Call record $recordId does not exist.');
+      }
+      await txn.update(
+        'timeline_entries',
+        {'description': note},
+        where: 'related_entity_id = ? AND event_type = ?',
+        whereArgs: [recordId, TimelineEventType.call.name],
+      );
+    });
   }
 
   @override

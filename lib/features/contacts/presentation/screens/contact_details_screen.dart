@@ -48,8 +48,40 @@ class ContactDetailsScreen extends StatelessWidget {
                     await context.read<ContactsController>().archive(contactId);
                     if (context.mounted) Navigator.of(context).pop();
                   } else if (value == 'delete') {
-                    await context.read<ContactsController>().delete(contactId);
-                    if (context.mounted) Navigator.of(context).pop();
+                    final confirmed = await showDialog<bool>(
+                      context: context,
+                      builder: (dialogContext) => AlertDialog(
+                        title: Text(
+                          strings.isArabic ? 'حذف الشخص نهائيًا؟' : 'Delete this person permanently?',
+                        ),
+                        content: Text(
+                          strings.isArabic
+                              ? 'سيتم حذف بيانات الشخص وكل السجلات والوسائط المرتبطة به. لا يمكن التراجع عن هذا الإجراء.'
+                              : 'This removes the person and all related records and attachments. This action cannot be undone.',
+                        ),
+                        actions: [
+                          TextButton(
+                            onPressed: () => Navigator.of(dialogContext).pop(false),
+                            child: Text(strings.isArabic ? 'إلغاء' : 'Cancel'),
+                          ),
+                          FilledButton(
+                            onPressed: () => Navigator.of(dialogContext).pop(true),
+                            child: Text(strings.isArabic ? 'حذف نهائي' : 'Delete permanently'),
+                          ),
+                        ],
+                      ),
+                    );
+                    if (confirmed != true || !context.mounted) return;
+                    try {
+                      await context.read<ContactsController>().delete(contactId);
+                      if (context.mounted) Navigator.of(context).pop();
+                    } catch (error) {
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text(error.toString())),
+                        );
+                      }
+                    }
                   }
                 },
                 itemBuilder: (_) => [

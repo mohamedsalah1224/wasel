@@ -65,6 +65,55 @@ void main() {
     );
   }
 
+  test('refuses a symlinked database backup destination without touching target', () async {
+    final outside = File('${temporaryDirectory.path}/outside-backup.json');
+    await outside.writeAsString('preserve-this');
+    await backupDirectory.create();
+    try {
+      await Link(
+        '${backupDirectory.path}/${FullBackupService.databaseBackupFileName}',
+      ).create(outside.path);
+    } on FileSystemException {
+      return;
+    }
+
+    await expectLater(
+      backupService.createBackup(backupDirectory: backupDirectory),
+      throwsA(isA<FileSystemException>()),
+    );
+    expect(await outside.readAsString(), 'preserve-this');
+  });
+
+  test('refuses a symlinked database backup source before restoring', () async {
+    final outside = File('${temporaryDirectory.path}/outside-backup.json');
+    await outside.writeAsString('{}');
+    await backupDirectory.create();
+    try {
+      await Link(
+        '${backupDirectory.path}/${FullBackupService.databaseBackupFileName}',
+      ).create(outside.path);
+    } on FileSystemException {
+      return;
+    }
+
+    await SqliteContactRepository(targetDatabase).createContact(
+      contact: contact('keep-me', 'Keep this record'),
+    );
+    final targetService = FullBackupService(
+      databaseBackup: DatabaseBackupService(targetDatabase),
+      mediaBackup: MediaFilesBackupService(
+        managedMediaDirectory: targetMediaDirectory,
+      ),
+    );
+    await expectLater(
+      targetService.restoreBackup(backupDirectory: backupDirectory),
+      throwsA(isA<FileSystemException>()),
+    );
+    final contacts = await SqliteContactRepository(targetDatabase).getContacts();
+    expect(contacts.map((item) => item.id), ['keep-me']);
+    expect(await outside.readAsString(), '{}');
+  });
+
   test('round-trips database metadata and media bytes together', () async {
     await SqliteContactRepository(sourceDatabase).createContact(
       contact: contact('person-1', 'Hamada'),

@@ -25,6 +25,8 @@ class BackupEncryptionService {
             );
 
   static const int formatVersion = 1;
+  static const int directoryFormatVersion = 2;
+  static const int _legacyDirectoryFormatVersion = 1;
   static const int _saltLength = 16;
   static const int _maxManifestEntries = 100000;
 
@@ -141,6 +143,11 @@ class BackupEncryptionService {
         }
         final relativePath = p.relative(absolutePath, from: sourceRoot);
         _validateRelativePath(relativePath);
+        if (relativePath == 'manifest') {
+          throw const FormatException(
+            'A source file named manifest is reserved by the backup format.',
+          );
+        }
         final encryptedRelative = '$relativePath.enc';
         final outputPath = p.join(destinationRoot, encryptedRelative);
         await _createTrackedDirectory(
@@ -148,19 +155,22 @@ class BackupEncryptionService {
           destinationRoot,
           createdDirectories,
         );
-        final encryptedBytes = await encrypt(
-          plaintext: await entity.readAsBytes(),
-          passphrase: passphrase,
-        );
-        final output = File(outputPath);
-        // Track before writing so a partial write is removed on failure.
+        // Stream payloads so large files are not buffered in memory.
         createdFiles.add(outputPath);
-        await output.writeAsBytes(encryptedBytes, flush: true);
+        final metadataPath = '$outputPath.meta';
+        createdFiles.add(metadataPath);
+        await _encryptFileStream(
+          source: entity,
+          destination: File(outputPath),
+          metadataFile: File(metadataPath),
+          passphrase: passphrase,
+          associatedData: utf8.encode(relativePath),
+        );
         relativePaths.add(relativePath);
       }
 
       final manifest = utf8.encode(jsonEncode({
-        'formatVersion': formatVersion,
+        'formatVersion': directoryFormatVersion,
         'files': relativePaths,
       }));
       final encryptedManifest = await encrypt(
@@ -208,8 +218,11 @@ class BackupEncryptionService {
       passphrase: passphrase,
     );
     final decoded = jsonDecode(utf8.decode(manifestBytes));
+    final directoryVersion =
+        decoded is Map<String, dynamic> ? decoded['formatVersion'] : null;
     if (decoded is! Map<String, dynamic> ||
-        decoded['formatVersion'] != formatVersion ||
+        (directoryVersion != _legacyDirectoryFormatVersion &&
+            directoryVersion != directoryFormatVersion) ||
         decoded['files'] is! List ||
         (decoded['files'] as List).length > _maxManifestEntries ||
         (decoded['files'] as List).any((item) => item is! String)) {
@@ -241,10 +254,6 @@ class BackupEncryptionService {
             FileSystemEntityType.file) {
           throw FileSystemException('Encrypted backup file is missing.', encryptedPath);
         }
-        final plaintext = await decrypt(
-          encrypted: await encryptedFile.readAsBytes(),
-          passphrase: passphrase,
-        );
         final outputPath = p.normalize(p.join(destinationRoot, relativePath));
         if (!p.isWithin(destinationRoot, outputPath)) {
           throw const FormatException('Restore path escapes destination directory.');
@@ -256,10 +265,128 @@ class BackupEncryptionService {
         );
         // Track before writing so a partial write is removed on failure.
         createdFiles.add(outputPath);
-        await File(outputPath).writeAsBytes(plaintext, flush: true);
+        if (directoryVersion == _legacyDirectoryFormatVersion) {
+          final plaintext = await decrypt(
+            encrypted: await encryptedFile.readAsBytes(),
+            passphrase: passphrase,
+          );
+          await File(outputPath).writeAsBytes(plaintext, flush: true);
+        } else {
+          final metadataFile = File('$encryptedPath.meta');
+          if (await FileSystemEntity.type(metadataFile.path, followLinks: false) !=
+              FileSystemEntityType.file) {
+            throw FileSystemException(
+              'Encrypted backup file metadata is missing.',
+              metadataFile.path,
+            );
+          }
+          await _decryptFileStream(
+            encryptedFile: encryptedFile,
+            metadataFile: metadataFile,
+            destination: File(outputPath),
+            passphrase: passphrase,
+            associatedData: utf8.encode(relativePath),
+          );
+        }
       }
     } catch (_) {
       await _cleanupCreatedOutput(createdFiles, createdDirectories);
+      rethrow;
+    }
+  }
+
+  Future<void> _encryptFileStream({
+    required File source,
+    required File destination,
+    required File metadataFile,
+    required String passphrase,
+    required List<int> associatedData,
+  }) async {
+    final salt = randomBytes(_saltLength);
+    final nonce = _cipher.newNonce();
+    final key = await _deriveKey(passphrase, salt);
+    Mac? mac;
+    final sink = destination.openWrite();
+    try {
+      await sink.addStream(_cipher.encryptStream(
+        source.openRead(),
+        secretKey: key,
+        nonce: nonce,
+        aad: associatedData,
+        onMac: (value) => mac = value,
+      ));
+      await sink.flush();
+    } catch (_) {
+      try {
+        await sink.close();
+      } catch (_) {}
+      rethrow;
+    }
+    await sink.close();
+    final finalMac = mac;
+    if (finalMac == null) {
+      throw StateError('Streaming encryption did not produce an authentication tag.');
+    }
+    await metadataFile.writeAsString(jsonEncode({
+      'formatVersion': directoryFormatVersion,
+      'kdf': 'PBKDF2-HMAC-SHA256',
+      'iterations': 210000,
+      'cipher': 'AES-256-GCM',
+      'salt': base64Encode(salt),
+      'nonce': base64Encode(nonce),
+      'mac': base64Encode(finalMac.bytes),
+    }), flush: true);
+  }
+
+  Future<void> _decryptFileStream({
+    required File encryptedFile,
+    required File metadataFile,
+    required File destination,
+    required String passphrase,
+    required List<int> associatedData,
+  }) async {
+    final decoded = jsonDecode(await metadataFile.readAsString());
+    if (decoded is! Map<String, dynamic> ||
+        decoded['formatVersion'] != directoryFormatVersion ||
+        decoded['kdf'] != 'PBKDF2-HMAC-SHA256' ||
+        decoded['iterations'] != 210000 ||
+        decoded['cipher'] != 'AES-256-GCM' ||
+        decoded['salt'] is! String ||
+        decoded['nonce'] is! String ||
+        decoded['mac'] is! String) {
+      throw const FormatException('Invalid encrypted media metadata.');
+    }
+
+    try {
+      final salt = base64Decode(decoded['salt'] as String);
+      final nonce = base64Decode(decoded['nonce'] as String);
+      final macBytes = base64Decode(decoded['mac'] as String);
+      if (salt.length != _saltLength || nonce.length != 12 || macBytes.length != 16) {
+        throw const FormatException('Invalid encrypted media parameters.');
+      }
+      final key = await _deriveKey(passphrase, salt);
+      final sink = destination.openWrite();
+      try {
+        await sink.addStream(_cipher.decryptStream(
+          encryptedFile.openRead(),
+          secretKey: key,
+          nonce: nonce,
+          mac: Mac(macBytes),
+          aad: associatedData,
+        ));
+        await sink.flush();
+      } catch (_) {
+        try {
+          await sink.close();
+        } catch (_) {}
+        rethrow;
+      }
+      await sink.close();
+    } on SecretBoxAuthenticationError {
+      throw const FormatException(
+        'Unable to decrypt backup: passphrase is incorrect or data was modified.',
+      );
+    } on FormatException {
       rethrow;
     }
   }

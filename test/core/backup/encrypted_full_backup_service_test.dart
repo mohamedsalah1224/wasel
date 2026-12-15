@@ -154,7 +154,7 @@ void main() {
     final encryptedMediaDirectory = Directory('${encryptedDirectory.path}/media');
     final encryptedMediaFiles = await encryptedMediaDirectory
         .list()
-        .where((entity) => entity is File)
+        .where((entity) => entity is File && !entity.path.endsWith('.meta'))
         .cast<File>()
         .toList();
     expect(encryptedMediaFiles, hasLength(1));

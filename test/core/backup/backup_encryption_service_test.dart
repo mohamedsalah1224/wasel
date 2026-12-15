@@ -190,6 +190,108 @@ void main() {
     }
   });
 
+  test('streams large encrypted files without changing their bytes', () async {
+    final root = await Directory.systemTemp.createTemp('wasel_crypto_large_stream_');
+    final source = Directory('${root.path}/source');
+    final encrypted = Directory('${root.path}/encrypted');
+    final restored = Directory('${root.path}/restored');
+    const length = 16 * 1024 * 1024;
+    try {
+      await source.create();
+      final sourceFile = File('${source.path}/large.bin');
+      final sink = sourceFile.openWrite();
+      final chunk = List<int>.generate(64 * 1024, (i) => i % 251);
+      for (var written = 0; written < length; written += chunk.length) {
+        sink.add(chunk);
+      }
+      await sink.close();
+      await File('${source.path}/empty.bin').create();
+
+      await service.encryptDirectory(
+        sourceDirectory: source,
+        destinationDirectory: encrypted,
+        passphrase: 'a-long-private-passphrase',
+      );
+      expect(await File('${encrypted.path}/large.bin.enc').length(), length);
+      expect(await File('${encrypted.path}/large.bin.enc.meta').exists(), isTrue);
+      expect(await File('${encrypted.path}/empty.bin.enc').exists(), isTrue);
+
+      await service.decryptDirectory(
+        encryptedDirectory: encrypted,
+        destinationDirectory: restored,
+        passphrase: 'a-long-private-passphrase',
+      );
+      final restoredFile = File('${restored.path}/large.bin');
+      expect(await restoredFile.length(), length);
+      expect(await File('${restored.path}/empty.bin').length(), 0);
+      final restoredBytes = await restoredFile.openRead(0, 64 * 1024).fold<List<int>>(
+        <int>[],
+        (all, bytes) => all..addAll(bytes),
+      );
+      expect(restoredBytes, chunk);
+    } finally {
+      if (await root.exists()) await root.delete(recursive: true);
+    }
+  });
+
+  test('rejects a root source file that collides with the encrypted manifest', () async {
+    final root = await Directory.systemTemp.createTemp('wasel_crypto_manifest_collision_');
+    final source = Directory('${root.path}/source');
+    final encrypted = Directory('${root.path}/encrypted');
+    try {
+      await source.create();
+      await File('${source.path}/manifest').writeAsString('reserved');
+      await expectLater(
+        service.encryptDirectory(
+          sourceDirectory: source,
+          destinationDirectory: encrypted,
+          passphrase: 'a-long-private-passphrase',
+        ),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        await encrypted.list(followLinks: false).toList(),
+        isEmpty,
+      );
+    } finally {
+      if (await root.exists()) await root.delete(recursive: true);
+    }
+  });
+
+  test('restores legacy version 1 encrypted directory backups', () async {
+    final root = await Directory.systemTemp.createTemp('wasel_crypto_legacy_');
+    final encrypted = Directory('${root.path}/encrypted');
+    final restored = Directory('${root.path}/restored');
+    try {
+      await encrypted.create();
+      final legacyPayload = await service.encrypt(
+        plaintext: utf8.encode('legacy file contents'),
+        passphrase: 'a-long-private-passphrase',
+      );
+      await File('${encrypted.path}/legacy.txt.enc').writeAsBytes(legacyPayload);
+      final legacyManifest = await service.encrypt(
+        plaintext: utf8.encode(jsonEncode({
+          'formatVersion': 1,
+          'files': ['legacy.txt'],
+        })),
+        passphrase: 'a-long-private-passphrase',
+      );
+      await File('${encrypted.path}/manifest.enc').writeAsBytes(legacyManifest);
+
+      await service.decryptDirectory(
+        encryptedDirectory: encrypted,
+        destinationDirectory: restored,
+        passphrase: 'a-long-private-passphrase',
+      );
+      expect(
+        await File('${restored.path}/legacy.txt').readAsString(),
+        'legacy file contents',
+      );
+    } finally {
+      if (await root.exists()) await root.delete(recursive: true);
+    }
+  });
+
   test('refuses to write into a non-empty encryption destination', () async {
     final root = await Directory.systemTemp.createTemp('wasel_crypto_existing_');
     final source = Directory('${root.path}/source');

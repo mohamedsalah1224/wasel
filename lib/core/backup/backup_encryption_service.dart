@@ -213,8 +213,11 @@ class BackupEncryptionService {
       passphrase: passphrase,
     );
     final decoded = jsonDecode(utf8.decode(manifestBytes));
+    final directoryVersion =
+        decoded is Map<String, dynamic> ? decoded['formatVersion'] : null;
     if (decoded is! Map<String, dynamic> ||
-        decoded['formatVersion'] != formatVersion ||
+        (directoryVersion != _legacyDirectoryFormatVersion &&
+            directoryVersion != directoryFormatVersion) ||
         decoded['files'] is! List ||
         (decoded['files'] as List).length > _maxManifestEntries ||
         (decoded['files'] as List).any((item) => item is! String)) {
@@ -246,10 +249,6 @@ class BackupEncryptionService {
             FileSystemEntityType.file) {
           throw FileSystemException('Encrypted backup file is missing.', encryptedPath);
         }
-        final plaintext = await decrypt(
-          encrypted: await encryptedFile.readAsBytes(),
-          passphrase: passphrase,
-        );
         final outputPath = p.normalize(p.join(destinationRoot, relativePath));
         if (!p.isWithin(destinationRoot, outputPath)) {
           throw const FormatException('Restore path escapes destination directory.');
@@ -261,7 +260,29 @@ class BackupEncryptionService {
         );
         // Track before writing so a partial write is removed on failure.
         createdFiles.add(outputPath);
-        await File(outputPath).writeAsBytes(plaintext, flush: true);
+        if (directoryVersion == _legacyDirectoryFormatVersion) {
+          final plaintext = await decrypt(
+            encrypted: await encryptedFile.readAsBytes(),
+            passphrase: passphrase,
+          );
+          await File(outputPath).writeAsBytes(plaintext, flush: true);
+        } else {
+          final metadataFile = File('$encryptedPath.meta');
+          if (await FileSystemEntity.type(metadataFile.path, followLinks: false) !=
+              FileSystemEntityType.file) {
+            throw FileSystemException(
+              'Encrypted backup file metadata is missing.',
+              metadataFile.path,
+            );
+          }
+          await _decryptFileStream(
+            encryptedFile: encryptedFile,
+            metadataFile: metadataFile,
+            destination: File(outputPath),
+            passphrase: passphrase,
+            associatedData: utf8.encode(relativePath),
+          );
+        }
       }
     } catch (_) {
       await _cleanupCreatedOutput(createdFiles, createdDirectories);

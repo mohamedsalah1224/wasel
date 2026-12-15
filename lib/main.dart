@@ -50,7 +50,7 @@ Future<void> main() async {
     rootDirectory: Directory(p.join(appDocuments.path, 'wasel_media')),
   );
   // Retry durable media deletions left by an interrupted or failed operation.
-  unawaited(_retryPendingMediaDeletions(mediaRepository, mediaStorage));
+  unawaited(_retryPendingMediaDeletions(mediaRepository, mediaStorage).catchError((_) {}));
   final timelineRepository = SqliteTimelineRepository(database);
   final callRecordRepository = SqliteCallRecordRepository(database);
   final noteRepository = SqliteContactNoteRepository(database);

@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:uuid/uuid.dart';
+
 import 'wasel_database.dart';
 
 /// Creates and restores versioned JSON backups of WASEL's local database.
@@ -58,7 +60,28 @@ class DatabaseBackupService {
 
   /// Validates the complete payload before changing the current database.
   /// All deletes and inserts then run in one SQLite transaction.
-  Future<void> restoreBackup(String source) async {
+  /// Persists cleanup intent before restored media bytes are copied. If the
+  /// process stops mid-restore, startup cleanup can remove these paths.
+  Future<void> queuePendingMediaDeletions(Iterable<String> storagePaths) async {
+    final paths = storagePaths.toSet();
+    if (paths.isEmpty) return;
+    final db = await _database.database;
+    final createdAt = DateTime.now().toUtc().toIso8601String();
+    await db.transaction((txn) async {
+      for (final path in paths) {
+        await txn.insert('pending_media_deletions', {
+          'id': const Uuid().v4(),
+          'storage_path': path,
+          'created_at': createdAt,
+        });
+      }
+    });
+  }
+
+  Future<void> restoreBackup(
+    String source, {
+    Iterable<String> completePendingMediaDeletions = const [],
+  }) async {
     final decoded = jsonDecode(source);
     if (decoded is! Map<String, dynamic>) {
       throw const FormatException('Backup root must be a JSON object.');
@@ -110,6 +133,16 @@ class DatabaseBackupService {
         for (final row in rowsByTable[table]!) {
           await txn.insert(table, row);
         }
+      }
+      // Clearing restore-cleanup intents in the same transaction as metadata
+      // commit prevents startup cleanup from deleting media now referenced by
+      // the restored database.
+      for (final path in completePendingMediaDeletions.toSet()) {
+        await txn.delete(
+          'pending_media_deletions',
+          where: 'storage_path = ?',
+          whereArgs: [path],
+        );
       }
     });
   }

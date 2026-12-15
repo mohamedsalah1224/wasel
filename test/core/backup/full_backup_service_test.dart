@@ -153,6 +153,10 @@ void main() {
     expect(media.single.id, 'media-1');
     expect(media.single.storagePath, startsWith(targetMediaDirectory.path));
     expect(await File(media.single.storagePath).readAsString(), 'actual-image-bytes');
+    expect(
+      await (await targetDatabase.database).query('pending_media_deletions'),
+      isEmpty,
+    );
   });
   test('failed database restore preserves existing rows and removes restored media', () async {
     await SqliteContactRepository(sourceDatabase).createContact(
@@ -200,6 +204,15 @@ void main() {
     final contacts = await SqliteContactRepository(targetDatabase).getContacts();
     expect(contacts.map((item) => item.id), ['existing-person']);
     expect(await targetMediaDirectory.list(followLinks: false).toList(), isEmpty);
+    final pending = await (await targetDatabase.database).query(
+      'pending_media_deletions',
+    );
+    expect(pending, hasLength(1));
+    expect(
+      (pending.single['storage_path']! as String)
+          .startsWith(targetMediaDirectory.path),
+      isTrue,
+    );
   });
 
 }

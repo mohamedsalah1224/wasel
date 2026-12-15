@@ -112,6 +112,7 @@ class MediaFilesBackupService {
   Future<Map<String, String>> restoreBackup({
     required Directory backupDirectory,
     Set<String>? expectedMediaIds,
+    Future<void> Function(List<String> paths)? onBeforeCopy,
   }) async {
     await _requireRealDirectory(backupDirectory.path, 'Backup directory');
     final manifest = File(p.join(backupDirectory.path, manifestFileName));
@@ -159,36 +160,45 @@ class MediaFilesBackupService {
     );
     await _requireRealDirectory(backupFilesRoot.path, 'Media backup directory');
     await _validateManagedRoot(createIfMissing: true);
+
+    final backupRoot = p.normalize(p.absolute(backupFilesRoot.path));
+    final sourcePaths = <String, String>{};
     final restored = <String, String>{};
+    for (final entry in validated) {
+      final sourcePath = p.normalize(
+        p.absolute(p.join(backupRoot, entry.backupFile)),
+      );
+      if (!p.isWithin(backupRoot, sourcePath) ||
+          p.dirname(sourcePath) != backupRoot) {
+        throw const FormatException('Media backup path escapes its directory.');
+      }
+      await _requireRegularFile(sourcePath, 'Backed up media file');
+      sourcePaths[entry.id] = sourcePath;
+      restored[entry.id] = p.join(
+        managedMediaDirectory.path,
+        '${_uuid.v4()}${_safeExtension(sourcePath)}',
+      );
+    }
+
+    // Persist cleanup intent before the first destination file is created.
+    // The database restore clears these intents atomically with its commit.
+    await onBeforeCopy?.call(restored.values.toList(growable: false));
+
     final createdPaths = <String>[];
     try {
       for (final entry in validated) {
-        final sourcePath = p.normalize(
-          p.absolute(p.join(backupFilesRoot.path, entry.backupFile)),
-        );
-        if (!p.isWithin(
-              p.normalize(p.absolute(backupFilesRoot.path)),
-              sourcePath,
-            ) ||
-            p.dirname(sourcePath) !=
-                p.normalize(p.absolute(backupFilesRoot.path))) {
-          throw const FormatException('Media backup path escapes its directory.');
-        }
-        await _requireRegularFile(sourcePath, 'Backed up media file');
-        final destinationPath = p.join(
-          managedMediaDirectory.path,
-          '${_uuid.v4()}${_safeExtension(sourcePath)}',
-        );
+        final destinationPath = restored[entry.id]!;
         // Register before copying: File.copy may fail after creating a partial
         // destination, which must not be left behind after a failed restore.
         createdPaths.add(destinationPath);
-        await File(sourcePath).copy(destinationPath);
-        restored[entry.id] = destinationPath;
+        await File(sourcePaths[entry.id]!).copy(destinationPath);
       }
     } catch (_) {
       for (final path in createdPaths) {
-        final file = File(path);
-        if (await file.exists()) await file.delete();
+        if (await FileSystemEntity.type(path, followLinks: false) ==
+            FileSystemEntityType.file) {
+          await File(path).delete();
+        }
       }
       rethrow;
     }

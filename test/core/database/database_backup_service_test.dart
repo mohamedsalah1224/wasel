@@ -66,6 +66,60 @@ void main() {
     expect(restored.single.displayName, 'Hamada');
   });
 
+  test('clears restore cleanup intents atomically with a successful restore', () async {
+    final service = DatabaseBackupService(target);
+    final backup = await service.createBackup();
+    const restoredPath = '/managed/restore-pending.jpg';
+    await service.queuePendingMediaDeletions([restoredPath]);
+
+    await service.restoreBackup(
+      backup,
+      completePendingMediaDeletions: [restoredPath],
+    );
+
+    final pending = await (await target.database).query(
+      'pending_media_deletions',
+      where: 'storage_path = ?',
+      whereArgs: [restoredPath],
+    );
+    expect(pending, isEmpty);
+  });
+
+  test('keeps restore cleanup intents when database restore rolls back', () async {
+    final service = DatabaseBackupService(target);
+    final backup = jsonDecode(await service.createBackup())
+        as Map<String, dynamic>;
+    final tables = backup['tables'] as Map<String, dynamic>;
+    tables['contacts'] = [];
+    tables['contact_phone_numbers'] = [
+      {
+        'id': 'orphan-phone',
+        'contact_id': 'missing-contact',
+        'value': '+10000000000',
+        'normalized_value': '+10000000000',
+        'label': 'mobile',
+        'is_primary': 0,
+      },
+    ];
+    const restoredPath = '/managed/failed-restore.jpg';
+    await service.queuePendingMediaDeletions([restoredPath]);
+
+    await expectLater(
+      service.restoreBackup(
+        jsonEncode(backup),
+        completePendingMediaDeletions: [restoredPath],
+      ),
+      throwsA(isA<Exception>()),
+    );
+
+    final pending = await (await target.database).query(
+      'pending_media_deletions',
+      where: 'storage_path = ?',
+      whereArgs: [restoredPath],
+    );
+    expect(pending, hasLength(1));
+  });
+
   test('rejects unsupported versions without changing existing data', () async {
     await SqliteContactRepository(target).createContact(
       contact: contact('keep-me', 'Keep me'),

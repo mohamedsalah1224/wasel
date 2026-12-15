@@ -143,6 +143,11 @@ class BackupEncryptionService {
         }
         final relativePath = p.relative(absolutePath, from: sourceRoot);
         _validateRelativePath(relativePath);
+        if (relativePath == 'manifest') {
+          throw const FormatException(
+            'A source file named manifest is reserved by the backup format.',
+          );
+        }
         final encryptedRelative = '$relativePath.enc';
         final outputPath = p.join(destinationRoot, encryptedRelative);
         await _createTrackedDirectory(

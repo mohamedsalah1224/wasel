@@ -37,15 +37,11 @@ void main() {
   test('backs up and restores media bytes with new managed paths', () async {
     final original = File('${managedDirectory.path}/original.jpg');
     await original.writeAsString('image-payload');
-
     await service.createBackup(
       backupDirectory: backupDirectory,
       media: [media('media-1', original.path)],
     );
-    final restored = await service.restoreBackup(
-      backupDirectory: backupDirectory,
-    );
-
+    final restored = await service.restoreBackup(backupDirectory: backupDirectory);
     expect(restored.keys, contains('media-1'));
     final restoredFile = File(restored['media-1']!);
     expect(await restoredFile.readAsString(), 'image-payload');
@@ -56,12 +52,8 @@ void main() {
   test('refuses media paths outside the managed directory', () async {
     final outside = File('${temporaryDirectory.path}/outside.jpg');
     await outside.writeAsString('do-not-copy');
-
     await expectLater(
-      service.createBackup(
-        backupDirectory: backupDirectory,
-        media: [media('media-1', outside.path)],
-      ),
+      service.createBackup(backupDirectory: backupDirectory, media: [media('media-1', outside.path)]),
       throwsArgumentError,
     );
   });
@@ -69,18 +61,9 @@ void main() {
   test('rejects path traversal entries before restoring any files', () async {
     await Directory('${backupDirectory.path}/media').create(recursive: true);
     await File('${backupDirectory.path}/wasel_media_manifest.json').writeAsString(
-      jsonEncode({
-        'formatVersion': 1,
-        'files': [
-          {'mediaId': 'media-1', 'backupFile': '../outside.jpg'},
-        ],
-      }),
+      jsonEncode({'formatVersion': 1, 'files': [{'mediaId': 'media-1', 'backupFile': '../outside.jpg'}]}),
     );
-
-    await expectLater(
-      service.restoreBackup(backupDirectory: backupDirectory),
-      throwsA(isA<FormatException>()),
-    );
+    await expectLater(service.restoreBackup(backupDirectory: backupDirectory), throwsA(isA<FormatException>()));
     expect(managedDirectory.listSync(), isEmpty);
   });
 
@@ -88,18 +71,11 @@ void main() {
     final original = File('${managedDirectory.path}/original.jpg');
     await original.writeAsString('image-payload');
     await expectLater(
-      service.createBackup(
-        backupDirectory: backupDirectory,
-        media: [
-          media('duplicate-id', original.path),
-          media('duplicate-id', original.path),
-        ],
-      ),
+      service.createBackup(backupDirectory: backupDirectory, media: [media('duplicate-id', original.path), media('duplicate-id', original.path)]),
       throwsArgumentError,
     );
     expect(Directory('${backupDirectory.path}/media').listSync(), isEmpty);
   });
-
 
   test('rejects a symlinked managed root before creating a backup', () async {
     final realDirectory = Directory('${temporaryDirectory.path}/real-managed');
@@ -107,32 +83,19 @@ void main() {
     final outside = Directory('${temporaryDirectory.path}/outside-managed');
     await outside.create();
     await Link(managedDirectory.path).create(outside.path);
-
-    await expectLater(
-      service.createBackup(
-        backupDirectory: backupDirectory,
-        media: const [],
-      ),
-      throwsA(isA<FileSystemException>()),
-    );
+    await expectLater(service.createBackup(backupDirectory: backupDirectory, media: const []), throwsA(isA<FileSystemException>()));
     expect(outside.listSync(), isEmpty);
   });
 
   test('rejects a symlinked managed root before restoring files', () async {
     await Directory('${backupDirectory.path}/media').create(recursive: true);
-    await File('${backupDirectory.path}/wasel_media_manifest.json').writeAsString(
-      jsonEncode({'formatVersion': 1, 'files': []}),
-    );
+    await File('${backupDirectory.path}/wasel_media_manifest.json').writeAsString(jsonEncode({'formatVersion': 1, 'files': []}));
     final realDirectory = Directory('${temporaryDirectory.path}/real-managed');
     await managedDirectory.rename(realDirectory.path);
     final outside = Directory('${temporaryDirectory.path}/outside-managed');
     await outside.create();
     await Link(managedDirectory.path).create(outside.path);
-
-    await expectLater(
-      service.restoreBackup(backupDirectory: backupDirectory),
-      throwsA(isA<FileSystemException>()),
-    );
+    await expectLater(service.restoreBackup(backupDirectory: backupDirectory), throwsA(isA<FileSystemException>()));
     expect(outside.listSync(), isEmpty);
   });
 
@@ -143,15 +106,69 @@ void main() {
     await filesDirectory.create(recursive: true);
     final sentinel = File('${filesDirectory.path}/keep.txt');
     await sentinel.writeAsString('keep');
-    await expectLater(
-      service.createBackup(
-        backupDirectory: backupDirectory,
-        media: [media('media-1', original.path)],
-      ),
-      throwsA(isA<FileSystemException>()),
-    );
+    await expectLater(service.createBackup(backupDirectory: backupDirectory, media: [media('media-1', original.path)]), throwsA(isA<FileSystemException>()));
     expect(await sentinel.readAsString(), 'keep');
   });
 
-}
+  test('rejects a symlinked media directory during restore', () async {
+    final outside = Directory('${temporaryDirectory.path}/outside-media');
+    await outside.create();
+    final externalPayload = File('${outside.path}/payload.jpg');
+    await externalPayload.writeAsString('outside-secret');
+    await backupDirectory.create();
+    await Link('${backupDirectory.path}/media').create(outside.path);
+    await File('${backupDirectory.path}/wasel_media_manifest.json').writeAsString(
+      jsonEncode({'formatVersion': 1, 'files': [{'mediaId': 'media-1', 'backupFile': 'payload.jpg'}]}),
+    );
+    await expectLater(service.restoreBackup(backupDirectory: backupDirectory), throwsA(isA<FileSystemException>()));
+    expect(managedDirectory.listSync(), isEmpty);
+    expect(await externalPayload.readAsString(), 'outside-secret');
+  });
 
+  test('rejects a symlinked backup directory before reading its manifest', () async {
+    final outside = Directory('${temporaryDirectory.path}/outside-backup');
+    await outside.create();
+    await File('${outside.path}/wasel_media_manifest.json').writeAsString(jsonEncode({'formatVersion': 1, 'files': []}));
+    await Link(backupDirectory.path).create(outside.path);
+    await expectLater(service.restoreBackup(backupDirectory: backupDirectory), throwsA(isA<FileSystemException>()));
+    expect(managedDirectory.listSync(), isEmpty);
+  });
+
+  test('rejects a symlinked manifest during restore', () async {
+    final outsideManifest = File('${temporaryDirectory.path}/outside-manifest.json');
+    await outsideManifest.writeAsString(jsonEncode({'formatVersion': 1, 'files': []}));
+    await Directory('${backupDirectory.path}/media').create(recursive: true);
+    await Link('${backupDirectory.path}/wasel_media_manifest.json').create(outsideManifest.path);
+    await expectLater(service.restoreBackup(backupDirectory: backupDirectory), throwsA(isA<FileSystemException>()));
+    expect(managedDirectory.listSync(), isEmpty);
+  });
+
+  test('rejects a symlinked media destination during backup', () async {
+    final original = File('${managedDirectory.path}/original.jpg');
+    await original.writeAsString('image-payload');
+    final outside = Directory('${temporaryDirectory.path}/outside-media');
+    await outside.create();
+    await backupDirectory.create();
+    await Link('${backupDirectory.path}/media').create(outside.path);
+    await expectLater(
+      service.createBackup(backupDirectory: backupDirectory, media: [media('media-1', original.path)]),
+      throwsA(isA<FileSystemException>()),
+    );
+    expect(outside.listSync(), isEmpty);
+  });
+
+  test('rejects a symlinked manifest destination during backup', () async {
+    final original = File('${managedDirectory.path}/original.jpg');
+    await original.writeAsString('image-payload');
+    final outsideManifest = File('${temporaryDirectory.path}/outside-manifest.json');
+    await outsideManifest.writeAsString('preserve-this');
+    await Directory('${backupDirectory.path}/media').create(recursive: true);
+    await Link('${backupDirectory.path}/wasel_media_manifest.json').create(outsideManifest.path);
+    await expectLater(
+      service.createBackup(backupDirectory: backupDirectory, media: [media('media-1', original.path)]),
+      throwsA(isA<FileSystemException>()),
+    );
+    expect(await outsideManifest.readAsString(), 'preserve-this');
+    expect(Directory('${backupDirectory.path}/media').listSync(), isEmpty);
+  });
+}

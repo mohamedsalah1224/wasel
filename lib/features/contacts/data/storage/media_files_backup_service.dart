@@ -27,10 +27,14 @@ class MediaFilesBackupService {
     required Directory backupDirectory,
     required List<ContactMedia> media,
   }) async {
+    await backupDirectory.create(recursive: true);
+    await _requireRealDirectory(backupDirectory.path, 'Backup directory');
     final managedRoot = p.normalize(p.absolute(managedMediaDirectory.path));
     await _validateManagedRoot(createIfMissing: false);
+
     final filesDirectory = Directory(p.join(backupDirectory.path, 'media'));
     await filesDirectory.create(recursive: true);
+    await _requireRealDirectory(filesDirectory.path, 'Media backup directory');
     if ((await filesDirectory.list(followLinks: false).toList()).isNotEmpty) {
       throw FileSystemException(
         'Media backup destination must be empty.',
@@ -45,40 +49,51 @@ class MediaFilesBackupService {
     final entries = <Map<String, Object?>>[];
     final createdFiles = <String>[];
     try {
-    for (final item in media) {
-      final sourcePath = p.normalize(p.absolute(item.storagePath));
-      if (!p.isWithin(managedRoot, sourcePath) ||
-          p.equals(managedRoot, sourcePath) ||
-          p.dirname(sourcePath) != managedRoot) {
-        throw ArgumentError.value(
-          item.storagePath,
-          'media.storagePath',
-          'Media must be inside the managed media directory.',
+      for (final item in media) {
+        final sourcePath = p.normalize(p.absolute(item.storagePath));
+        if (!p.isWithin(managedRoot, sourcePath) ||
+            p.equals(managedRoot, sourcePath) ||
+            p.dirname(sourcePath) != managedRoot) {
+          throw ArgumentError.value(
+            item.storagePath,
+            'media.storagePath',
+            'Media must be inside the managed media directory.',
+          );
+        }
+        final source = File(sourcePath);
+        if (await FileSystemEntity.type(sourcePath, followLinks: false) !=
+            FileSystemEntityType.file) {
+          throw FileSystemException('Media file is missing.', sourcePath);
+        }
+
+        final extension = _safeExtension(sourcePath);
+        final backupName = '${_uuid.v4()}$extension';
+        final copied = await source.copy(p.join(filesDirectory.path, backupName));
+        createdFiles.add(copied.path);
+        entries.add({
+          'mediaId': item.id,
+          'backupFile': backupName,
+          'fileName': item.fileName,
+        });
+      }
+
+      final manifest = File(p.join(backupDirectory.path, manifestFileName));
+      final manifestType = await FileSystemEntity.type(
+        manifest.path,
+        followLinks: false,
+      );
+      if (manifestType != FileSystemEntityType.notFound &&
+          manifestType != FileSystemEntityType.file) {
+        throw FileSystemException(
+          'Media backup manifest must be a regular file.',
+          manifest.path,
         );
       }
-      final source = File(sourcePath);
-      if (await FileSystemEntity.type(sourcePath, followLinks: false) !=
-          FileSystemEntityType.file) {
-        throw FileSystemException('Media file is missing.', sourcePath);
-      }
-
-      final extension = _safeExtension(sourcePath);
-      final backupName = '${_uuid.v4()}$extension';
-      final copied = await source.copy(p.join(filesDirectory.path, backupName));
-      createdFiles.add(copied.path);
-      entries.add({
-        'mediaId': item.id,
-        'backupFile': backupName,
-        'fileName': item.fileName,
-      });
-    }
-
-    final manifest = File(p.join(backupDirectory.path, manifestFileName));
-    await manifest.writeAsString(jsonEncode({
-      'formatVersion': formatVersion,
-      'files': entries,
-    }), flush: true);
-    return manifest;
+      await manifest.writeAsString(jsonEncode({
+        'formatVersion': formatVersion,
+        'files': entries,
+      }), flush: true);
+      return manifest;
     } catch (_) {
       for (final path in createdFiles) {
         final file = File(path);
@@ -94,10 +109,9 @@ class MediaFilesBackupService {
   Future<Map<String, String>> restoreBackup({
     required Directory backupDirectory,
   }) async {
+    await _requireRealDirectory(backupDirectory.path, 'Backup directory');
     final manifest = File(p.join(backupDirectory.path, manifestFileName));
-    if (!await manifest.exists()) {
-      throw const FormatException('Media backup manifest is missing.');
-    }
+    await _requireRegularFile(manifest.path, 'Media backup manifest');
     final decoded = jsonDecode(await manifest.readAsString());
     if (decoded is! Map<String, dynamic> ||
         decoded['formatVersion'] != formatVersion ||
@@ -127,30 +141,32 @@ class MediaFilesBackupService {
       validated.add((id: id, backupFile: name));
     }
 
-    await _validateManagedRoot(createIfMissing: true);
-    final backupFilesRoot = p.normalize(
-      p.absolute(p.join(backupDirectory.path, 'media')),
+    final backupFilesRoot = Directory(
+      p.join(backupDirectory.path, 'media'),
     );
+    await _requireRealDirectory(backupFilesRoot.path, 'Media backup directory');
+    await _validateManagedRoot(createIfMissing: true);
     final restored = <String, String>{};
     final createdPaths = <String>[];
     try {
       for (final entry in validated) {
         final sourcePath = p.normalize(
-          p.absolute(p.join(backupFilesRoot, entry.backupFile)),
+          p.absolute(p.join(backupFilesRoot.path, entry.backupFile)),
         );
-        if (!p.isWithin(backupFilesRoot, sourcePath)) {
+        if (!p.isWithin(
+              p.normalize(p.absolute(backupFilesRoot.path)),
+              sourcePath,
+            ) ||
+            p.dirname(sourcePath) !=
+                p.normalize(p.absolute(backupFilesRoot.path))) {
           throw const FormatException('Media backup path escapes its directory.');
         }
-        final source = File(sourcePath);
-        if (await FileSystemEntity.type(sourcePath, followLinks: false) !=
-            FileSystemEntityType.file) {
-          throw FileSystemException('Backed up media file is missing.', sourcePath);
-        }
+        await _requireRegularFile(sourcePath, 'Backed up media file');
         final destinationPath = p.join(
           managedMediaDirectory.path,
           '${_uuid.v4()}${_safeExtension(sourcePath)}',
         );
-        await source.copy(destinationPath);
+        await File(sourcePath).copy(destinationPath);
         createdPaths.add(destinationPath);
         restored[entry.id] = destinationPath;
       }
@@ -164,6 +180,19 @@ class MediaFilesBackupService {
     return restored;
   }
 
+  Future<void> _requireRealDirectory(String path, String label) async {
+    final type = await FileSystemEntity.type(path, followLinks: false);
+    if (type != FileSystemEntityType.directory) {
+      throw FileSystemException('$label must be a real directory.', path);
+    }
+  }
+
+  Future<void> _requireRegularFile(String path, String label) async {
+    final type = await FileSystemEntity.type(path, followLinks: false);
+    if (type != FileSystemEntityType.file) {
+      throw FileSystemException('$label must be a regular file.', path);
+    }
+  }
 
   /// Ensures the managed directory is a real directory, never a symlink.
   /// Media imports are stored as direct children, so nested paths are rejected.
@@ -192,7 +221,7 @@ class MediaFilesBackupService {
 
   String _safeExtension(String path) {
     final extension = p.extension(path).toLowerCase();
-    return RegExp(r'^\.[a-z0-9]{1,10}$').hasMatch(extension)
+    return RegExp(r'^\\.[a-z0-9]{1,10}$').hasMatch(extension)
         ? extension
         : '';
   }

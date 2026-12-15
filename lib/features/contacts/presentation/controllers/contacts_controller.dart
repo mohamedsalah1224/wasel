@@ -162,4 +162,5 @@ class ContactsController extends ChangeNotifier {
         'Contact was deleted. $failures attachment file(s) remain queued for retry.',
       );
     }
-  }}
+  }
+}

@@ -21,6 +21,56 @@ void main() {
     }
   });
 
+  test('upgrades a version 6 database by adding the media deletion queue', () async {
+    final initial = WaselDatabase(
+      factory: databaseFactoryFfi,
+      databasePath: databasePath,
+    );
+    final initialDb = await initial.database;
+    await initialDb.insert('contacts', {
+      'id': 'v6-contact',
+      'display_name': 'Version Six Contact',
+      'created_at': '2026-01-01T00:00:00.000Z',
+      'updated_at': '2026-01-01T00:00:00.000Z',
+    });
+    await initialDb.insert('contact_media', {
+      'id': 'v6-media',
+      'contact_id': 'v6-contact',
+      'storage_path': '/managed/v6-photo.jpg',
+      'file_name': 'v6-photo.jpg',
+      'media_type': 'image',
+      'created_at': '2026-01-02T00:00:00.000Z',
+    });
+    await initial.close();
+
+    final legacy = await databaseFactoryFfi.openDatabase(databasePath);
+    await legacy.execute('DROP TABLE pending_media_deletions');
+    await legacy.execute('PRAGMA user_version = 6');
+    await legacy.close();
+
+    final upgradedDatabase = WaselDatabase(
+      factory: databaseFactoryFfi,
+      databasePath: databasePath,
+    );
+    final upgraded = await upgradedDatabase.database;
+    final version = await upgraded.rawQuery('PRAGMA user_version');
+    expect(version.single['user_version'], 7);
+    expect(
+      (await upgraded.query('contacts')).single['id'],
+      'v6-contact',
+    );
+    expect(
+      (await upgraded.query('contact_media')).single['id'],
+      'v6-media',
+    );
+    expect(
+      await upgraded.query('pending_media_deletions'),
+      isEmpty,
+    );
+    expect(await upgraded.rawQuery('PRAGMA foreign_key_check'), isEmpty);
+    await upgradedDatabase.close();
+  });
+
   test('upgrades a version 1 database to the current schema without data loss',
       () async {
     final legacy = await databaseFactoryFfi.openDatabase(

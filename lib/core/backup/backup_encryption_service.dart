@@ -316,9 +316,13 @@ class BackupEncryptionService {
         onMac: (value) => mac = value,
       ));
       await sink.flush();
-    } finally {
-      await sink.close();
+    } catch (_) {
+      try {
+        await sink.close();
+      } catch (_) {}
+      rethrow;
     }
+    await sink.close();
     final finalMac = mac;
     if (finalMac == null) {
       throw StateError('Streaming encryption did not produce an authentication tag.');
@@ -371,9 +375,13 @@ class BackupEncryptionService {
           aad: associatedData,
         ));
         await sink.flush();
-      } finally {
-        await sink.close();
+      } catch (_) {
+        try {
+          await sink.close();
+        } catch (_) {}
+        rethrow;
       }
+      await sink.close();
     } on SecretBoxAuthenticationError {
       throw const FormatException(
         'Unable to decrypt backup: passphrase is incorrect or data was modified.',

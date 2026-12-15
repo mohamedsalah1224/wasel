@@ -66,6 +66,49 @@ void main() {
     expect(restored.single.displayName, 'Hamada');
   });
 
+  test('clears restore cleanup intents atomically with a successful restore', () async {
+    final service = DatabaseBackupService(target);
+    final backup = await service.createBackup();
+    const restoredPath = '/managed/restore-pending.jpg';
+    await service.queuePendingMediaDeletions([restoredPath]);
+
+    await service.restoreBackup(
+      backup,
+      completePendingMediaDeletions: [restoredPath],
+    );
+
+    final pending = await (await target.database).query(
+      'pending_media_deletions',
+      where: 'storage_path = ?',
+      whereArgs: [restoredPath],
+    );
+    expect(pending, isEmpty);
+  });
+
+  test('keeps restore cleanup intents when database restore rolls back', () async {
+    final service = DatabaseBackupService(target);
+    final backup = jsonDecode(await service.createBackup())
+        as Map<String, dynamic>;
+    (backup['tables'] as Map<String, dynamic>)['contacts'] = ['invalid-row'];
+    const restoredPath = '/managed/failed-restore.jpg';
+    await service.queuePendingMediaDeletions([restoredPath]);
+
+    await expectLater(
+      service.restoreBackup(
+        jsonEncode(backup),
+        completePendingMediaDeletions: [restoredPath],
+      ),
+      throwsA(isA<FormatException>()),
+    );
+
+    final pending = await (await target.database).query(
+      'pending_media_deletions',
+      where: 'storage_path = ?',
+      whereArgs: [restoredPath],
+    );
+    expect(pending, hasLength(1));
+  });
+
   test('rejects unsupported versions without changing existing data', () async {
     await SqliteContactRepository(target).createContact(
       contact: contact('keep-me', 'Keep me'),

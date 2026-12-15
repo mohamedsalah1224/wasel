@@ -203,19 +203,27 @@ class MediaFilesBackupService {
   /// Media imports are stored as direct children, so nested paths are rejected.
   Future<void> _validateManagedRoot({required bool createIfMissing}) async {
     final root = p.normalize(p.absolute(managedMediaDirectory.path));
-    var type = await FileSystemEntity.type(root, followLinks: false);
-    if (type == FileSystemEntityType.link ||
-        (type != FileSystemEntityType.directory &&
-            type != FileSystemEntityType.notFound)) {
-      throw FileSystemException(
-        'Managed media root must be a real directory.',
-        root,
-      );
+    var current = root;
+    while (true) {
+      final type = await FileSystemEntity.type(current, followLinks: false);
+      if (type == FileSystemEntityType.link ||
+          (type != FileSystemEntityType.directory &&
+              type != FileSystemEntityType.notFound)) {
+        throw FileSystemException(
+          'Managed media path must not contain symbolic links or non-directories.',
+          current,
+        );
+      }
+      final parent = p.dirname(current);
+      if (parent == current) break;
+      current = parent;
     }
-    if (type == FileSystemEntityType.notFound && createIfMissing) {
+    if (await FileSystemEntity.type(root, followLinks: false) ==
+            FileSystemEntityType.notFound &&
+        createIfMissing) {
       await managedMediaDirectory.create(recursive: true);
-      type = await FileSystemEntity.type(root, followLinks: false);
-      if (type != FileSystemEntityType.directory) {
+      if (await FileSystemEntity.type(root, followLinks: false) !=
+          FileSystemEntityType.directory) {
         throw FileSystemException(
           'Managed media root must be a real directory.',
           root,

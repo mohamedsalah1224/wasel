@@ -49,12 +49,6 @@ void main() {
     // The deletion queue is device-local and contains absolute file paths.
     // It must not travel to another device as part of a portable backup.
     expect(exportedTables, isNot(contains('pending_media_deletions')));
-    await source.database.then((db) => db.insert('pending_media_deletions', {
-      'id': 'source-pending',
-      'storage_path': '/source/device/orphan.jpg',
-      'created_at': '2026-01-01T00:00:00.000Z',
-    }));
-
     await SqliteContactRepository(target).createContact(
       contact: contact('old-person', 'Old data'),
     );

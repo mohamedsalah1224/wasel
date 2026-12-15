@@ -231,6 +231,30 @@ void main() {
     }
   });
 
+  test('rejects a root source file that collides with the encrypted manifest', () async {
+    final root = await Directory.systemTemp.createTemp('wasel_crypto_manifest_collision_');
+    final source = Directory('${root.path}/source');
+    final encrypted = Directory('${root.path}/encrypted');
+    try {
+      await source.create();
+      await File('${source.path}/manifest').writeAsString('reserved');
+      await expectLater(
+        service.encryptDirectory(
+          sourceDirectory: source,
+          destinationDirectory: encrypted,
+          passphrase: 'a-long-private-passphrase',
+        ),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        await encrypted.list(followLinks: false).toList(),
+        isEmpty,
+      );
+    } finally {
+      if (await root.exists()) await root.delete(recursive: true);
+    }
+  });
+
   test('restores legacy version 1 encrypted directory backups', () async {
     final root = await Directory.systemTemp.createTemp('wasel_crypto_legacy_');
     final encrypted = Directory('${root.path}/encrypted');

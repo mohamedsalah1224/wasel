@@ -149,6 +149,47 @@ void main() {
     }
   });
 
+  test('removes created files and directories after a partial encrypted restore', () async {
+    final root = await Directory.systemTemp.createTemp('wasel_crypto_partial_restore_');
+    final source = Directory('${root.path}/source');
+    final encrypted = Directory('${root.path}/encrypted');
+    final restored = Directory('${root.path}/restored');
+    try {
+      await Directory('${source.path}/nested').create(recursive: true);
+      await File('${source.path}/nested/first.txt').writeAsString('first payload');
+      await service.encryptDirectory(
+        sourceDirectory: source,
+        destinationDirectory: encrypted,
+        passphrase: 'a-long-private-passphrase',
+      );
+
+      final manifestBytes = await service.decrypt(
+        encrypted: await File('${encrypted.path}/manifest.enc').readAsBytes(),
+        passphrase: 'a-long-private-passphrase',
+      );
+      final manifest = jsonDecode(utf8.decode(manifestBytes)) as Map<String, dynamic>;
+      manifest['files'] = ['nested/first.txt', 'missing/second.txt'];
+      await File('${encrypted.path}/manifest.enc').writeAsBytes(
+        await service.encrypt(
+          plaintext: utf8.encode(jsonEncode(manifest)),
+          passphrase: 'a-long-private-passphrase',
+        ),
+      );
+
+      await expectLater(
+        service.decryptDirectory(
+          encryptedDirectory: encrypted,
+          destinationDirectory: restored,
+          passphrase: 'a-long-private-passphrase',
+        ),
+        throwsA(isA<FileSystemException>()),
+      );
+      expect(await restored.list(recursive: true).toList(), isEmpty);
+    } finally {
+      if (await root.exists()) await root.delete(recursive: true);
+    }
+  });
+
   test('refuses to write into a non-empty encryption destination', () async {
     final root = await Directory.systemTemp.createTemp('wasel_crypto_existing_');
     final source = Directory('${root.path}/source');

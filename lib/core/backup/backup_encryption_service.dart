@@ -128,6 +128,7 @@ class BackupEncryptionService {
     await _ensureEmptyDirectory(destinationDirectory);
     final relativePaths = <String>[];
     final createdFiles = <String>[];
+    final createdDirectories = <String>[];
     try {
       await for (final entity in sourceDirectory.list(recursive: true, followLinks: false)) {
         if (entity is Link) {
@@ -142,14 +143,19 @@ class BackupEncryptionService {
         _validateRelativePath(relativePath);
         final encryptedRelative = '$relativePath.enc';
         final outputPath = p.join(destinationRoot, encryptedRelative);
-        await Directory(p.dirname(outputPath)).create(recursive: true);
+        await _createTrackedDirectory(
+          p.dirname(outputPath),
+          destinationRoot,
+          createdDirectories,
+        );
         final encryptedBytes = await encrypt(
           plaintext: await entity.readAsBytes(),
           passphrase: passphrase,
         );
         final output = File(outputPath);
-        await output.writeAsBytes(encryptedBytes, flush: true);
+        // Track before writing so a partial write is removed on failure.
         createdFiles.add(outputPath);
+        await output.writeAsBytes(encryptedBytes, flush: true);
         relativePaths.add(relativePath);
       }
 
@@ -162,13 +168,10 @@ class BackupEncryptionService {
         passphrase: passphrase,
       );
       final manifestFile = File(p.join(destinationRoot, 'manifest.enc'));
-      await manifestFile.writeAsBytes(encryptedManifest, flush: true);
       createdFiles.add(manifestFile.path);
+      await manifestFile.writeAsBytes(encryptedManifest, flush: true);
     } catch (_) {
-      for (final path in createdFiles) {
-        final file = File(path);
-        if (await file.exists()) await file.delete();
-      }
+      await _cleanupCreatedOutput(createdFiles, createdDirectories);
       rethrow;
     }
   }
@@ -222,6 +225,7 @@ class BackupEncryptionService {
 
     await _ensureEmptyDirectory(destinationDirectory);
     final createdFiles = <String>[];
+    final createdDirectories = <String>[];
     try {
       for (final relativePath in paths) {
         final encryptedPath = p.normalize(
@@ -245,16 +249,76 @@ class BackupEncryptionService {
         if (!p.isWithin(destinationRoot, outputPath)) {
           throw const FormatException('Restore path escapes destination directory.');
         }
-        await Directory(p.dirname(outputPath)).create(recursive: true);
-        await File(outputPath).writeAsBytes(plaintext, flush: true);
+        await _createTrackedDirectory(
+          p.dirname(outputPath),
+          destinationRoot,
+          createdDirectories,
+        );
+        // Track before writing so a partial write is removed on failure.
         createdFiles.add(outputPath);
+        await File(outputPath).writeAsBytes(plaintext, flush: true);
       }
     } catch (_) {
-      for (final path in createdFiles) {
-        final file = File(path);
-        if (await file.exists()) await file.delete();
-      }
+      await _cleanupCreatedOutput(createdFiles, createdDirectories);
       rethrow;
+    }
+  }
+
+  Future<void> _createTrackedDirectory(
+    String path,
+    String root,
+    List<String> createdDirectories,
+  ) async {
+    final normalizedPath = p.normalize(p.absolute(path));
+    final normalizedRoot = p.normalize(p.absolute(root));
+    if (!p.equals(normalizedPath, normalizedRoot) &&
+        !p.isWithin(normalizedRoot, normalizedPath)) {
+      throw const FormatException('Output directory escapes backup destination.');
+    }
+
+    final missing = <String>[];
+    var current = normalizedPath;
+    while (!p.equals(current, normalizedRoot)) {
+      final type = await FileSystemEntity.type(current, followLinks: false);
+      if (type == FileSystemEntityType.directory) break;
+      if (type != FileSystemEntityType.notFound) {
+        throw FileSystemException(
+          'Output path contains a non-directory or symbolic link.',
+          current,
+        );
+      }
+      missing.add(current);
+      current = p.dirname(current);
+      if (!p.equals(current, normalizedRoot) &&
+          !p.isWithin(normalizedRoot, current)) {
+        throw const FormatException('Output directory escapes backup destination.');
+      }
+    }
+
+    for (final directoryPath in missing.reversed) {
+      await Directory(directoryPath).create();
+      createdDirectories.add(directoryPath);
+    }
+  }
+
+  Future<void> _cleanupCreatedOutput(
+    List<String> files,
+    List<String> directories,
+  ) async {
+    for (final path in files.reversed) {
+      if (await FileSystemEntity.type(path, followLinks: false) ==
+          FileSystemEntityType.file) {
+        await File(path).delete();
+      }
+    }
+    for (final path in directories.reversed) {
+      if (await FileSystemEntity.type(path, followLinks: false) ==
+          FileSystemEntityType.directory) {
+        final directory = Directory(path);
+        if (await directory.list(followLinks: false).isEmpty) {
+          await directory.delete();
+        }
+      }
     }
   }
 

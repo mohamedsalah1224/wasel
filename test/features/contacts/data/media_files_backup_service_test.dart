@@ -58,6 +58,29 @@ void main() {
     );
   });
 
+  test('registers restore cleanup paths before copying any media bytes', () async {
+    final original = File('${managedDirectory.path}/original.jpg');
+    await original.writeAsString('image-payload');
+    await service.createBackup(
+      backupDirectory: backupDirectory,
+      media: [media('media-1', original.path)],
+    );
+    var callbackCalled = false;
+
+    final restored = await service.restoreBackup(
+      backupDirectory: backupDirectory,
+      onBeforeCopy: (paths) async {
+        callbackCalled = true;
+        expect(paths, hasLength(1));
+        expect(managedDirectory.listSync(), hasLength(1));
+        expect(await original.readAsString(), 'image-payload');
+      },
+    );
+
+    expect(callbackCalled, isTrue);
+    expect(await File(restored['media-1']!).readAsString(), 'image-payload');
+  });
+
   test('rejects manifest IDs that do not match database metadata before copying', () async {
     final original = File('${managedDirectory.path}/original.jpg');
     await original.writeAsString('image-payload');

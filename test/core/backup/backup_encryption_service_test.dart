@@ -192,13 +192,13 @@ void main() {
 
   test('streams large encrypted files without changing their bytes', () async {
     final root = await Directory.systemTemp.createTemp('wasel_crypto_large_stream_');
-    final source = Directory('\${root.path}/source');
-    final encrypted = Directory('\${root.path}/encrypted');
-    final restored = Directory('\${root.path}/restored');
+    final source = Directory('${root.path}/source');
+    final encrypted = Directory('${root.path}/encrypted');
+    final restored = Directory('${root.path}/restored');
     const length = 16 * 1024 * 1024;
     try {
       await source.create();
-      final sourceFile = File('\${source.path}/large.bin');
+      final sourceFile = File('${source.path}/large.bin');
       final sink = sourceFile.openWrite();
       final chunk = List<int>.generate(64 * 1024, (i) => i % 251);
       for (var written = 0; written < length; written += chunk.length) {
@@ -211,15 +211,15 @@ void main() {
         destinationDirectory: encrypted,
         passphrase: 'a-long-private-passphrase',
       );
-      expect(await File('\${encrypted.path}/large.bin.enc').length(), length);
-      expect(await File('\${encrypted.path}/large.bin.enc.meta').exists(), isTrue);
+      expect(await File('${encrypted.path}/large.bin.enc').length(), length);
+      expect(await File('${encrypted.path}/large.bin.enc.meta').exists(), isTrue);
 
       await service.decryptDirectory(
         encryptedDirectory: encrypted,
         destinationDirectory: restored,
         passphrase: 'a-long-private-passphrase',
       );
-      final restoredFile = File('\${restored.path}/large.bin');
+      final restoredFile = File('${restored.path}/large.bin');
       expect(await restoredFile.length(), length);
       final restoredBytes = await restoredFile.openRead(0, 64 * 1024).fold<List<int>>(
         <int>[],
@@ -233,15 +233,15 @@ void main() {
 
   test('restores legacy version 1 encrypted directory backups', () async {
     final root = await Directory.systemTemp.createTemp('wasel_crypto_legacy_');
-    final encrypted = Directory('\${root.path}/encrypted');
-    final restored = Directory('\${root.path}/restored');
+    final encrypted = Directory('${root.path}/encrypted');
+    final restored = Directory('${root.path}/restored');
     try {
       await encrypted.create();
       final legacyPayload = await service.encrypt(
         plaintext: utf8.encode('legacy file contents'),
         passphrase: 'a-long-private-passphrase',
       );
-      await File('\${encrypted.path}/legacy.txt.enc').writeAsBytes(legacyPayload);
+      await File('${encrypted.path}/legacy.txt.enc').writeAsBytes(legacyPayload);
       final legacyManifest = await service.encrypt(
         plaintext: utf8.encode(jsonEncode({
           'formatVersion': 1,
@@ -249,7 +249,7 @@ void main() {
         })),
         passphrase: 'a-long-private-passphrase',
       );
-      await File('\${encrypted.path}/manifest.enc').writeAsBytes(legacyManifest);
+      await File('${encrypted.path}/manifest.enc').writeAsBytes(legacyManifest);
 
       await service.decryptDirectory(
         encryptedDirectory: encrypted,
@@ -257,7 +257,7 @@ void main() {
         passphrase: 'a-long-private-passphrase',
       );
       expect(
-        await File('\${restored.path}/legacy.txt').readAsString(),
+        await File('${restored.path}/legacy.txt').readAsString(),
         'legacy file contents',
       );
     } finally {

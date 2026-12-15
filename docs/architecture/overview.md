@@ -85,3 +85,5 @@ Media and GPS metadata are currently modeled within the contacts feature (includ
 ## Delivery strategy
 
 Independent workstreams may be developed on separate branches when their contracts are stable. Integrate through reviewed pull requests into main. CI analysis and automated tests are necessary gates, but they do not replace physical-device validation, migration fixtures, storage-pressure tests or release checks.
+
+The current repository does not include native Flutter runner directories (for example, `android/` or `ios/`). Platform scaffolding, application identifiers, permission declarations, signing configuration and platform-specific build validation remain prerequisites before device or store release. The current CI workflow does not produce APK or IPA artifacts.

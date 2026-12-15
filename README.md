@@ -68,13 +68,11 @@ docs/                           # Architecture and project documentation
    flutter test --reporter expanded
    ```
 
-4. Run the app on a device or emulator:
+4. Run the app only after generating and configuring a Flutter platform runner for the target device.
 
-   ```bash
-   flutter run
-   ```
+**Platform scaffold status:** this repository currently contains the Flutter application source, but does not contain native platform directories such as `android/` or `ios/`. Therefore, `flutter run` and APK/IPA release builds are not yet available directly from this checkout. Generate the required runner(s) with Flutter's project tooling, then configure the application ID, platform permissions, signing and store metadata before attempting a device or release build.
 
-The GitHub Actions workflow runs dependency resolution, static analysis and the test suite. A green CI run validates those automated checks; it does not replace physical-device, permission, lifecycle, storage-pressure or release-signing tests.
+The GitHub Actions workflow currently runs dependency resolution, static analysis and the test suite only; it does not build APK/IPA artifacts. A green CI run validates those automated checks, not physical-device behavior, platform integration, permission flows, storage pressure or release signing.
 
 ## Backup format and recovery
 

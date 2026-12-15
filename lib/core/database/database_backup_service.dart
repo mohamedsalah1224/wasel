@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:uuid/uuid.dart';
+
 import 'wasel_database.dart';
 
 /// Creates and restores versioned JSON backups of WASEL's local database.

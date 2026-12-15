@@ -205,6 +205,7 @@ void main() {
         sink.add(chunk);
       }
       await sink.close();
+      await File('${source.path}/empty.bin').create();
 
       await service.encryptDirectory(
         sourceDirectory: source,
@@ -213,6 +214,7 @@ void main() {
       );
       expect(await File('${encrypted.path}/large.bin.enc').length(), length);
       expect(await File('${encrypted.path}/large.bin.enc.meta').exists(), isTrue);
+      expect(await File('${encrypted.path}/empty.bin.enc').exists(), isTrue);
 
       await service.decryptDirectory(
         encryptedDirectory: encrypted,
@@ -221,6 +223,7 @@ void main() {
       );
       final restoredFile = File('${restored.path}/large.bin');
       expect(await restoredFile.length(), length);
+      expect(await File('${restored.path}/empty.bin').length(), 0);
       final restoredBytes = await restoredFile.openRead(0, 64 * 1024).fold<List<int>>(
         <int>[],
         (all, bytes) => all..addAll(bytes),

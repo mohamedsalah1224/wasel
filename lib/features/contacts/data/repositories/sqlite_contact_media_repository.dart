@@ -1,3 +1,5 @@
+import 'package:uuid/uuid.dart';
+
 import '../../../timeline/domain/entities/timeline_entry.dart';
 import '../../../../core/database/wasel_database.dart';
 import '../../domain/entities/contact_media.dart';
@@ -8,6 +10,7 @@ class SqliteContactMediaRepository implements ContactMediaRepository {
   SqliteContactMediaRepository(this._database);
 
   final WaselDatabase _database;
+  final _uuid = const Uuid();
 
   @override
   Future<void> addMedia(ContactMedia media) async {
@@ -76,6 +79,63 @@ class SqliteContactMediaRepository implements ContactMediaRepository {
         whereArgs: [mediaId, TimelineEventType.mediaAdded.name],
       );
     });
+  }
+
+  /// Atomically removes media metadata and records its file for durable cleanup.
+  Future<void> deleteMediaAndQueue(String mediaId) async {
+    final db = await _database.database;
+    await db.transaction((txn) async {
+      final rows = await txn.query(
+        'contact_media',
+        columns: ['storage_path'],
+        where: 'id = ?',
+        whereArgs: [mediaId],
+        limit: 1,
+      );
+      if (rows.isEmpty) return;
+      await _enqueueDeletion(txn, rows.single['storage_path']! as String);
+      await txn.delete('contact_media', where: 'id = ?', whereArgs: [mediaId]);
+      await txn.delete(
+        'timeline_entries',
+        where: 'related_entity_id = ? AND event_type = ?',
+        whereArgs: [mediaId, TimelineEventType.mediaAdded.name],
+      );
+    });
+  }
+
+  /// Queues every attachment before the contact cascade removes its metadata.
+  Future<void> deleteContactAndQueue(String contactId) async {
+    final db = await _database.database;
+    await db.transaction((txn) async {
+      final rows = await txn.query(
+        'contact_media',
+        columns: ['storage_path'],
+        where: 'contact_id = ?',
+        whereArgs: [contactId],
+      );
+      for (final row in rows) {
+        await _enqueueDeletion(txn, row['storage_path']! as String);
+      }
+      await txn.delete('contacts', where: 'id = ?', whereArgs: [contactId]);
+    });
+  }
+
+  Future<List<Map<String, Object?>>> getPendingDeletions() async {
+    final db = await _database.database;
+    return db.query('pending_media_deletions', orderBy: 'created_at ASC');
+  }
+
+  Future<void> completePendingDeletion(String id) async {
+    final db = await _database.database;
+    await db.delete('pending_media_deletions', where: 'id = ?', whereArgs: [id]);
+  }
+
+  Future<void> _enqueueDeletion(Transaction txn, String storagePath) async {
+    await txn.insert('pending_media_deletions', {
+      'id': _uuid.v4(),
+      'storage_path': storagePath,
+      'created_at': DateTime.now().toUtc().toIso8601String(),
+    }, conflictAlgorithm: ConflictAlgorithm.ignore);
   }
 
   @override

@@ -73,7 +73,8 @@ void main() {
       ),
       throwsA(isA<FormatException>()),
     );
-    expect(managedDirectory.listSync(), isEmpty);
+    expect(managedDirectory.listSync(), hasLength(1));
+    expect(await original.readAsString(), 'image-payload');
   });
 
   test('rejects path traversal entries before restoring any files', () async {

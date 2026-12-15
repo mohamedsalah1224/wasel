@@ -290,6 +290,94 @@ class BackupEncryptionService {
     }
   }
 
+  Future<void> _encryptFileStream({
+    required File source,
+    required File destination,
+    required File metadataFile,
+    required String passphrase,
+    required List<int> associatedData,
+  }) async {
+    final salt = randomBytes(_saltLength);
+    final nonce = _cipher.newNonce();
+    final key = await _deriveKey(passphrase, salt);
+    Mac? mac;
+    final sink = destination.openWrite();
+    try {
+      await sink.addStream(_cipher.encryptStream(
+        source.openRead(),
+        secretKey: key,
+        nonce: nonce,
+        aad: associatedData,
+        onMac: (value) => mac = value,
+      ));
+      await sink.flush();
+    } finally {
+      await sink.close();
+    }
+    final finalMac = mac;
+    if (finalMac == null) {
+      throw StateError('Streaming encryption did not produce an authentication tag.');
+    }
+    await metadataFile.writeAsString(jsonEncode({
+      'formatVersion': directoryFormatVersion,
+      'kdf': 'PBKDF2-HMAC-SHA256',
+      'iterations': 210000,
+      'cipher': 'AES-256-GCM',
+      'salt': base64Encode(salt),
+      'nonce': base64Encode(nonce),
+      'mac': base64Encode(finalMac.bytes),
+    }), flush: true);
+  }
+
+  Future<void> _decryptFileStream({
+    required File encryptedFile,
+    required File metadataFile,
+    required File destination,
+    required String passphrase,
+    required List<int> associatedData,
+  }) async {
+    final decoded = jsonDecode(await metadataFile.readAsString());
+    if (decoded is! Map<String, dynamic> ||
+        decoded['formatVersion'] != directoryFormatVersion ||
+        decoded['kdf'] != 'PBKDF2-HMAC-SHA256' ||
+        decoded['iterations'] != 210000 ||
+        decoded['cipher'] != 'AES-256-GCM' ||
+        decoded['salt'] is! String ||
+        decoded['nonce'] is! String ||
+        decoded['mac'] is! String) {
+      throw const FormatException('Invalid encrypted media metadata.');
+    }
+
+    try {
+      final salt = base64Decode(decoded['salt'] as String);
+      final nonce = base64Decode(decoded['nonce'] as String);
+      final macBytes = base64Decode(decoded['mac'] as String);
+      if (salt.length != _saltLength || nonce.length != 12 || macBytes.length != 16) {
+        throw const FormatException('Invalid encrypted media parameters.');
+      }
+      final key = await _deriveKey(passphrase, salt);
+      final sink = destination.openWrite();
+      try {
+        await sink.addStream(_cipher.decryptStream(
+          encryptedFile.openRead(),
+          secretKey: key,
+          nonce: nonce,
+          mac: Mac(macBytes),
+          aad: associatedData,
+        ));
+        await sink.flush();
+      } finally {
+        await sink.close();
+      }
+    } on SecretBoxAuthenticationError {
+      throw const FormatException(
+        'Unable to decrypt backup: passphrase is incorrect or data was modified.',
+      );
+    } on FormatException {
+      rethrow;
+    }
+  }
+
   Future<void> _createTrackedDirectory(
     String path,
     String root,

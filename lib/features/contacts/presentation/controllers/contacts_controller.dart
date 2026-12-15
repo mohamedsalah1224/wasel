@@ -139,28 +139,27 @@ class ContactsController extends ChangeNotifier {
   }
 
   Future<void> delete(String id) async {
-    final media = _mediaRepository == null
-        ? const []
-        : await _mediaRepository.getMediaForContact(id);
-
-    // Delete database metadata first. If file cleanup fails, report that the
-    // contact is already deleted so callers do not retry the destructive action.
-    await _repository.permanentlyDeleteContact(id);
+    if (_mediaRepository != null) {
+      await _mediaRepository.deleteContactAndQueue(id);
+    } else {
+      await _repository.permanentlyDeleteContact(id);
+    }
     await load();
 
-    if (_mediaStorage == null) return;
-    final failures = <Object>[];
-    for (final item in media) {
+    if (_mediaRepository == null || _mediaStorage == null) return;
+    final pending = await _mediaRepository.getPendingDeletions();
+    var failures = 0;
+    for (final item in pending) {
       try {
-        await _mediaStorage.deleteFile(item.storagePath);
-      } catch (error) {
-        failures.add(error);
+        await _mediaStorage.deleteFile(item['storage_path']! as String);
+        await _mediaRepository.completePendingDeletion(item['id']! as String);
+      } catch (_) {
+        failures++;
       }
     }
-    if (failures.isNotEmpty) {
+    if (failures > 0) {
       throw StateError(
-        'Contact was deleted, but ${failures.length} attachment file(s) could not be removed.',
+        'Contact was deleted. $failures attachment file(s) remain queued for retry.',
       );
     }
-  }
-}
+  }}

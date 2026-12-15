@@ -51,6 +51,28 @@ void main() {
     expect(await outside.exists(), isTrue);
   });
 
+  test('refuses to create managed storage through a symbolic-link ancestor', () async {
+    final realParent = Directory('${tempDirectory.path}/real-parent');
+    await realParent.create();
+    final linkedParent = Directory('${tempDirectory.path}/linked-parent');
+    try {
+      await Link(linkedParent.path).create(realParent.path);
+    } on FileSystemException {
+      return;
+    }
+    final nestedStorage = LocalContactMediaStorage(
+      rootDirectory: Directory('${linkedParent.path}/managed_media'),
+    );
+    final source = File('${tempDirectory.path}/ancestor-source.txt');
+    await source.writeAsString('private');
+
+    await expectLater(
+      nestedStorage.importFile(source.path),
+      throwsA(isA<FileSystemException>()),
+    );
+    expect(await realParent.list(followLinks: false).toList(), isEmpty);
+  });
+
   test('refuses to create managed storage through a symbolic-link root', () async {
     final outside = Directory('${tempDirectory.path}/outside');
     await outside.create();

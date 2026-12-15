@@ -38,16 +38,21 @@ class DatabaseBackupService {
 
   Future<String> createBackup() async {
     final db = await _database.database;
-    final tables = <String, List<Map<String, Object?>>>{};
-    for (final table in _tablesInInsertOrder) {
-      tables[table] = await db.query(table);
-    }
+    // Read every table from one SQLite snapshot. Without a read transaction,
+    // writes between table queries could produce a backup with mismatched
+    // parent/child rows or media metadata from different points in time.
+    return db.transaction((txn) async {
+      final tables = <String, List<Map<String, Object?>>>{};
+      for (final table in _tablesInInsertOrder) {
+        tables[table] = await txn.query(table);
+      }
 
-    return jsonEncode({
-      'formatVersion': formatVersion,
-      'databaseVersion': databaseVersion,
-      'exportedAt': DateTime.now().toUtc().toIso8601String(),
-      'tables': tables,
+      return jsonEncode({
+        'formatVersion': formatVersion,
+        'databaseVersion': databaseVersion,
+        'exportedAt': DateTime.now().toUtc().toIso8601String(),
+        'tables': tables,
+      });
     });
   }
 

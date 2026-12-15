@@ -44,12 +44,23 @@ void main() {
       contact: contact('person-1', 'Hamada'),
     );
     final backup = await DatabaseBackupService(source).createBackup();
-
+    final decoded = jsonDecode(backup) as Map<String, dynamic>;
+    final exportedTables = decoded['tables'] as Map<String, dynamic>;
+    // The deletion queue is device-local and contains absolute file paths.
+    // It must not travel to another device as part of a portable backup.
+    expect(exportedTables, isNot(contains('pending_media_deletions')));
     await SqliteContactRepository(target).createContact(
       contact: contact('old-person', 'Old data'),
     );
+    await target.database.then((db) => db.insert('pending_media_deletions', {
+      'id': 'target-pending',
+      'storage_path': '/target/device/orphan.jpg',
+      'created_at': '2026-01-02T00:00:00.000Z',
+    }));
     await DatabaseBackupService(target).restoreBackup(backup);
 
+    final pending = await (await target.database).query('pending_media_deletions');
+    expect(pending.map((row) => row['id']), ['target-pending']);
     final restored = await SqliteContactRepository(target).getContacts();
     expect(restored.map((item) => item.id), ['person-1']);
     expect(restored.single.displayName, 'Hamada');

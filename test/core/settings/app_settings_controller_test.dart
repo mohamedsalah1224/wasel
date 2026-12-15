@@ -19,8 +19,10 @@ void main() {
 
   test('persists locale and theme mode across controller instances', () async {
     final first = await AppSettingsController.load();
-    first.setLocale(const Locale('en'));
-    first.setThemeMode(ThemeMode.light);
+    await Future.wait([
+      first.setLocale(const Locale('en')),
+      first.setThemeMode(ThemeMode.light),
+    ]);
 
     final second = await AppSettingsController.load();
 
@@ -28,9 +30,26 @@ void main() {
     expect(second.themeMode, ThemeMode.light);
   });
 
+  test('persists the latest value when settings change rapidly', () async {
+    final settings = await AppSettingsController.load();
+
+    await Future.wait([
+      settings.setLocale(const Locale('en')),
+      settings.setLocale(const Locale('ar')),
+      settings.setLocale(const Locale('en')),
+      settings.setThemeMode(ThemeMode.light),
+      settings.setThemeMode(ThemeMode.system),
+      settings.setThemeMode(ThemeMode.light),
+    ]);
+
+    final reloaded = await AppSettingsController.load();
+    expect(reloaded.locale, const Locale('en'));
+    expect(reloaded.themeMode, ThemeMode.light);
+  });
+
   test('ignores unsupported locales without changing saved settings', () async {
     final settings = await AppSettingsController.load();
-    settings.setLocale(const Locale('fr'));
+    await settings.setLocale(const Locale('fr'));
 
     expect(settings.locale, const Locale('ar'));
     expect(

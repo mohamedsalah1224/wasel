@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -14,6 +12,7 @@ class AppSettingsController extends ChangeNotifier {
   final SharedPreferences _preferences;
   Locale _locale;
   ThemeMode _themeMode;
+  Future<void> _pendingWrites = Future<void>.value();
 
   /// Loads saved preferences before the application is displayed.
   static Future<AppSettingsController> load() async {
@@ -44,30 +43,38 @@ class AppSettingsController extends ChangeNotifier {
     }
   }
 
-  void setLocale(Locale locale) {
+  Future<void> setLocale(Locale locale) async {
     if (locale == _locale) return;
     if (locale.languageCode != 'ar' && locale.languageCode != 'en') {
       return;
     }
     _locale = Locale(locale.languageCode);
-    unawaited(_preferences.setString(_localeKey, _locale.languageCode));
     notifyListeners();
+    await _queuePreferenceWrite(_localeKey, _locale.languageCode);
   }
 
-  void toggleLocale() {
-    setLocale(isArabic ? const Locale('en') : const Locale('ar'));
+  Future<void> toggleLocale() {
+    return setLocale(isArabic ? const Locale('en') : const Locale('ar'));
   }
 
-  void setThemeMode(ThemeMode themeMode) {
+  Future<void> setThemeMode(ThemeMode themeMode) async {
     if (themeMode == _themeMode) return;
     _themeMode = themeMode;
-    unawaited(_preferences.setString(_themeModeKey, themeMode.name));
     notifyListeners();
+    await _queuePreferenceWrite(_themeModeKey, themeMode.name);
   }
 
-  void toggleThemeMode() {
-    setThemeMode(
+  Future<void> toggleThemeMode() {
+    return setThemeMode(
       _themeMode == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark,
     );
+  }
+
+  Future<void> _queuePreferenceWrite(String key, String value) {
+    final write = _pendingWrites.then((_) async {
+      await _preferences.setString(key, value);
+    });
+    _pendingWrites = write;
+    return write;
   }
 }

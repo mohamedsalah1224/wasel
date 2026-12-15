@@ -29,6 +29,7 @@ class WaselDatabase {
           await _createTimelineSchema(db);
           await _createNotesSchema(db);
           await _createCallRecordsSchema(db);
+          await _createPendingMediaDeletionsSchema(db);
         },
         onUpgrade: (db, oldVersion, newVersion) async {
           if (oldVersion < 2) await _createTagSchema(db);

@@ -111,6 +111,7 @@ class MediaFilesBackupService {
   /// after all files have been restored successfully.
   Future<Map<String, String>> restoreBackup({
     required Directory backupDirectory,
+    Set<String>? expectedMediaIds,
   }) async {
     await _requireRealDirectory(backupDirectory.path, 'Backup directory');
     final manifest = File(p.join(backupDirectory.path, manifestFileName));
@@ -142,6 +143,15 @@ class MediaFilesBackupService {
         throw const FormatException('Invalid media backup path or identity.');
       }
       validated.add((id: id, backupFile: name));
+    }
+    if (expectedMediaIds != null) {
+      final manifestIds = validated.map((entry) => entry.id).toSet();
+      if (manifestIds.length != expectedMediaIds.length ||
+          !manifestIds.containsAll(expectedMediaIds)) {
+        throw const FormatException(
+          'Media manifest does not match database backup metadata.',
+        );
+      }
     }
 
     final backupFilesRoot = Directory(

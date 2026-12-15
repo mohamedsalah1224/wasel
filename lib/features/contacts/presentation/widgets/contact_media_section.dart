@@ -98,8 +98,20 @@ class _ContactMediaSectionState extends State<ContactMediaSection> {
     try {
       final appDir = await getApplicationDocumentsDirectory();
       final storage = LocalContactMediaStorage(rootDirectory: Directory(p.join(appDir.path, 'wasel_media')));
-      await storage.deleteFile(media.storagePath);
-      await _repository.deleteMedia(media.id);
+      await _repository.deleteMediaAndQueue(media.id);
+      final pending = await _repository.getPendingDeletions();
+      var failures = 0;
+      for (final item in pending) {
+        try {
+          await storage.deleteFile(item['storage_path']! as String);
+          await _repository.completePendingDeletion(item['id']! as String);
+        } catch (_) {
+          failures++;
+        }
+      }
+      if (failures > 0) {
+        throw StateError('$failures attachment file(s) remain queued for retry.');
+      }
       await _load();
     } catch (error) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString())));

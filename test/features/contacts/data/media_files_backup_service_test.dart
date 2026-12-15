@@ -89,6 +89,10 @@ void main() {
     final nestedService = MediaFilesBackupService(
       managedMediaDirectory: Directory('${linkedParent.path}/managed'),
     );
+    await Directory('${backupDirectory.path}/media').create(recursive: true);
+    await File('${backupDirectory.path}/wasel_media_manifest.json').writeAsString(
+      jsonEncode({'formatVersion': 1, 'files': []}),
+    );
     await expectLater(
       nestedService.restoreBackup(backupDirectory: backupDirectory),
       throwsA(isA<FileSystemException>()),

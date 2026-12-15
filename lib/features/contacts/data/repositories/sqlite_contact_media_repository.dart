@@ -140,17 +140,7 @@ class SqliteContactMediaRepository implements ContactMediaRepository {
   }
 
   @override
-  Future<void> deleteMedia(String mediaId) async {
-    final db = await _database.database;
-    await db.transaction((txn) async {
-      await txn.delete('contact_media', where: 'id = ?', whereArgs: [mediaId]);
-      await txn.delete(
-        'timeline_entries',
-        where: 'related_entity_id = ? AND event_type = ?',
-        whereArgs: [mediaId, TimelineEventType.mediaAdded.name],
-      );
-    });
-  }
+  Future<void> deleteMedia(String mediaId) => deleteMediaAndQueue(mediaId);
 
   ContactMedia _fromRow(Map<String, Object?> row) => ContactMedia(
         id: row['id']! as String,

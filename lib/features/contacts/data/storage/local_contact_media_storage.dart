@@ -33,6 +33,9 @@ class LocalContactMediaStorage {
     final safeExtension = RegExp(r'^\.[a-z0-9]{1,10}$').hasMatch(extension)
         ? extension
         : '';
+    // Validate before recursive creation: Directory.create can follow an
+    // existing symlink at the managed root and create files outside app storage.
+    await _validateRoot();
     await rootDirectory.create(recursive: true);
     await _validateRoot();
 

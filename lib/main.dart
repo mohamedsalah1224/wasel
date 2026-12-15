@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -21,6 +22,21 @@ import 'features/notes/domain/repositories/contact_note_repository.dart';
 import 'features/contacts/presentation/controllers/contact_tags_controller.dart';
 import 'features/contacts/presentation/controllers/contacts_controller.dart';
 
+Future<void> _retryPendingMediaDeletions(
+  SqliteContactMediaRepository repository,
+  LocalContactMediaStorage storage,
+) async {
+  final pending = await repository.getPendingDeletions();
+  for (final item in pending) {
+    try {
+      await storage.deleteFile(item['storage_path']! as String);
+      await repository.completePendingDeletion(item['id']! as String);
+    } catch (_) {
+      // Keep the durable queue entry for the next app launch or retry.
+    }
+  }
+}
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final settingsController = await AppSettingsController.load();
@@ -33,6 +49,8 @@ Future<void> main() async {
   final mediaStorage = LocalContactMediaStorage(
     rootDirectory: Directory(p.join(appDocuments.path, 'wasel_media')),
   );
+  // Retry durable media deletions left by an interrupted or failed operation.
+  unawaited(_retryPendingMediaDeletions(mediaRepository, mediaStorage));
   final timelineRepository = SqliteTimelineRepository(database);
   final callRecordRepository = SqliteCallRecordRepository(database);
   final noteRepository = SqliteContactNoteRepository(database);

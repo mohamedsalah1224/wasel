@@ -109,10 +109,10 @@ class _ContactMediaSectionState extends State<ContactMediaSection> {
           failures++;
         }
       }
+      await _load();
       if (failures > 0) {
         throw StateError('$failures attachment file(s) remain queued for retry.');
       }
-      await _load();
     } catch (error) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString())));
     }

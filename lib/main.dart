@@ -43,7 +43,7 @@ Future<void> main() async {
     PendingMediaDeletionRecoveryService(
       repository: mediaRepository,
       storage: mediaStorage,
-    ).retry(),
+    ).retry().catchError((_) {}),
   );
   final timelineRepository = SqliteTimelineRepository(database);
   final callRecordRepository = SqliteCallRecordRepository(database);

@@ -85,7 +85,7 @@ void main() {
     expect(phones.single['id'], 'legacy-phone');
 
     final version = await upgraded.rawQuery('PRAGMA user_version');
-    expect(version.single['user_version'], 6);
+    expect(version.single['user_version'], 7);
 
     for (final table in [
       'contact_tags',
@@ -94,6 +94,7 @@ void main() {
       'timeline_entries',
       'contact_notes',
       'call_records',
+      'pending_media_deletions',
     ]) {
       final rows = await upgraded.rawQuery(
         "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",

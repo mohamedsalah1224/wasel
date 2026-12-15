@@ -58,10 +58,10 @@ class FullBackupService {
     final databaseFile = File(
       '${backupDirectory.path}/$databaseBackupFileName',
     );
-    await _requireRegularFile(databaseFile.path, 'Database backup file');
     if (!await databaseFile.exists()) {
       throw const FormatException('Database backup file is missing.');
     }
+    await _requireRegularFile(databaseFile.path, 'Database backup file');
 
     final decoded = jsonDecode(await databaseFile.readAsString());
     if (decoded is! Map<String, dynamic> ||

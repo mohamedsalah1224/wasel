@@ -25,6 +25,8 @@ class BackupEncryptionService {
             );
 
   static const int formatVersion = 1;
+  static const int directoryFormatVersion = 2;
+  static const int _legacyDirectoryFormatVersion = 1;
   static const int _saltLength = 16;
   static const int _maxManifestEntries = 100000;
 
@@ -148,19 +150,22 @@ class BackupEncryptionService {
           destinationRoot,
           createdDirectories,
         );
-        final encryptedBytes = await encrypt(
-          plaintext: await entity.readAsBytes(),
-          passphrase: passphrase,
-        );
-        final output = File(outputPath);
-        // Track before writing so a partial write is removed on failure.
+        // Stream payloads so large files are not buffered in memory.
         createdFiles.add(outputPath);
-        await output.writeAsBytes(encryptedBytes, flush: true);
+        final metadataPath = '$outputPath.meta';
+        createdFiles.add(metadataPath);
+        await _encryptFileStream(
+          source: entity,
+          destination: File(outputPath),
+          metadataFile: File(metadataPath),
+          passphrase: passphrase,
+          associatedData: utf8.encode(relativePath),
+        );
         relativePaths.add(relativePath);
       }
 
       final manifest = utf8.encode(jsonEncode({
-        'formatVersion': formatVersion,
+        'formatVersion': directoryFormatVersion,
         'files': relativePaths,
       }));
       final encryptedManifest = await encrypt(

@@ -87,6 +87,7 @@ class FullBackupService {
     final restoredPaths = await _mediaBackup.restoreBackup(
       backupDirectory: backupDirectory,
       expectedMediaIds: expectedIds,
+      onBeforeCopy: _databaseBackup.queuePendingMediaDeletions,
     );
     if (restoredPaths.keys.toSet().length != expectedIds.length ||
         !restoredPaths.keys.toSet().containsAll(expectedIds)) {
@@ -100,7 +101,10 @@ class FullBackupService {
       row['storage_path'] = restoredPaths[row['id'] as String]!;
     }
     try {
-      await _databaseBackup.restoreBackup(jsonEncode(decoded));
+      await _databaseBackup.restoreBackup(
+        jsonEncode(decoded),
+        completePendingMediaDeletions: restoredPaths.values,
+      );
     } catch (_) {
       await _deleteRestoredFiles(restoredPaths.values);
       rethrow;

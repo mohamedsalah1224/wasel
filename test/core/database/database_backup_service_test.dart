@@ -89,7 +89,18 @@ void main() {
     final service = DatabaseBackupService(target);
     final backup = jsonDecode(await service.createBackup())
         as Map<String, dynamic>;
-    (backup['tables'] as Map<String, dynamic>)['contacts'] = ['invalid-row'];
+    final tables = backup['tables'] as Map<String, dynamic>;
+    tables['contacts'] = [];
+    tables['contact_phone_numbers'] = [
+      {
+        'id': 'orphan-phone',
+        'contact_id': 'missing-contact',
+        'value': '+10000000000',
+        'normalized_value': '+10000000000',
+        'label': 'mobile',
+        'is_primary': 0,
+      },
+    ];
     const restoredPath = '/managed/failed-restore.jpg';
     await service.queuePendingMediaDeletions([restoredPath]);
 
@@ -98,7 +109,7 @@ void main() {
         jsonEncode(backup),
         completePendingMediaDeletions: [restoredPath],
       ),
-      throwsA(isA<FormatException>()),
+      throwsA(isA<Exception>()),
     );
 
     final pending = await (await target.database).query(

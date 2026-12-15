@@ -97,6 +97,32 @@ void main() {
     expect(mediaEvent.description, 'Family event');
   });
 
+  test('deleting media queues its file before removing metadata', () async {
+    await contacts.createContact(contact: makeContact());
+    await media.addMedia(makeMedia());
+
+    await media.deleteMediaAndQueue('media-1');
+
+    expect(await media.getMediaById('media-1'), isNull);
+    final pending = await media.getPendingDeletions();
+    expect(pending, hasLength(1));
+    expect(pending.single['storage_path'], '/private/media/image.jpg');
+    await media.completePendingDeletion(pending.single['id']! as String);
+    expect(await media.getPendingDeletions(), isEmpty);
+  });
+
+  test('deleting contact queues all media before cascade removal', () async {
+    await contacts.createContact(contact: makeContact());
+    await media.addMedia(makeMedia());
+    await media.addMedia(makeMedia(id: 'media-2', path: '/private/media/second.jpg'));
+
+    await media.deleteContactAndQueue('person-1');
+
+    expect(await contacts.getContactById('person-1'), isNull);
+    expect(await media.getMediaForContact('person-1'), isEmpty);
+    expect(await media.getPendingDeletions(), hasLength(2));
+  });
+
   test('deleting contact cascades media metadata', () async {
     await contacts.createContact(contact: makeContact());
     await media.addMedia(makeMedia());

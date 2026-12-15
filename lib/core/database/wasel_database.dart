@@ -18,7 +18,7 @@ class WaselDatabase {
     final opened = await factory.openDatabase(
       path,
       options: OpenDatabaseOptions(
-        version: 6,
+        version: 7,
         onConfigure: (db) async {
           await db.execute('PRAGMA foreign_keys = ON');
         },
@@ -29,6 +29,7 @@ class WaselDatabase {
           await _createTimelineSchema(db);
           await _createNotesSchema(db);
           await _createCallRecordsSchema(db);
+          await _createPendingMediaDeletionsSchema(db);
         },
         onUpgrade: (db, oldVersion, newVersion) async {
           if (oldVersion < 2) await _createTagSchema(db);
@@ -36,6 +37,7 @@ class WaselDatabase {
           if (oldVersion < 4) await _createTimelineSchema(db);
           if (oldVersion < 5) await _createNotesSchema(db);
           if (oldVersion < 6) await _createCallRecordsSchema(db);
+          if (oldVersion < 7) await _createPendingMediaDeletionsSchema(db);
         },
       ),
     );
@@ -182,6 +184,19 @@ class WaselDatabase {
     );
     await db.execute(
       'CREATE INDEX idx_call_records_direction_date ON call_records(contact_id, direction, started_at DESC)',
+    );
+  }
+
+  Future<void> _createPendingMediaDeletionsSchema(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE pending_media_deletions (
+        id TEXT PRIMARY KEY NOT NULL,
+        storage_path TEXT NOT NULL UNIQUE,
+        created_at TEXT NOT NULL
+      )
+    ''');
+    await db.execute(
+      'CREATE INDEX idx_pending_media_deletions_created ON pending_media_deletions(created_at)',
     );
   }
 

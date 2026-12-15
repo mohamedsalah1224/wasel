@@ -77,6 +77,25 @@ void main() {
     expect(Directory('${backupDirectory.path}/media').listSync(), isEmpty);
   });
 
+  test('rejects a symlinked ancestor of the managed root', () async {
+    final realParent = Directory('${temporaryDirectory.path}/real-parent');
+    await realParent.create();
+    final linkedParent = Directory('${temporaryDirectory.path}/linked-parent');
+    try {
+      await Link(linkedParent.path).create(realParent.path);
+    } on FileSystemException {
+      return;
+    }
+    final nestedService = MediaFilesBackupService(
+      managedMediaDirectory: Directory('${linkedParent.path}/managed'),
+    );
+    await expectLater(
+      nestedService.restoreBackup(backupDirectory: backupDirectory),
+      throwsA(isA<FileSystemException>()),
+    );
+    expect(await realParent.list(followLinks: false).toList(), isEmpty);
+  });
+
   test('rejects a symlinked managed root before creating a backup', () async {
     final realDirectory = Directory('${temporaryDirectory.path}/real-managed');
     await managedDirectory.rename(realDirectory.path);

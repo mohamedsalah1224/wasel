@@ -26,7 +26,11 @@ class FullBackupService {
   Future<Directory> createBackup({
     required Directory backupDirectory,
   }) async {
-    await backupDirectory.create(recursive: true);
+    await _ensureRealDirectory(backupDirectory);
+    final databaseFile = File(
+      '${backupDirectory.path}/$databaseBackupFileName',
+    );
+    await _requireRegularFileOrMissing(databaseFile.path, 'Database backup file');
     final databaseJson = await _databaseBackup.createBackup();
     final decoded = jsonDecode(databaseJson) as Map<String, dynamic>;
     final tables = decoded['tables'] as Map<String, dynamic>;
@@ -38,9 +42,7 @@ class FullBackupService {
       backupDirectory: backupDirectory,
       media: media,
     );
-    await File(
-      '${backupDirectory.path}/$databaseBackupFileName',
-    ).writeAsString(databaseJson, flush: true);
+    await databaseFile.writeAsString(databaseJson, flush: true);
     return backupDirectory;
   }
 
@@ -52,9 +54,11 @@ class FullBackupService {
   Future<void> restoreBackup({
     required Directory backupDirectory,
   }) async {
+    await _requireRealDirectory(backupDirectory);
     final databaseFile = File(
       '${backupDirectory.path}/$databaseBackupFileName',
     );
+    await _requireRegularFile(databaseFile.path, 'Database backup file');
     if (!await databaseFile.exists()) {
       throw const FormatException('Database backup file is missing.');
     }
@@ -99,6 +103,54 @@ class FullBackupService {
     } catch (_) {
       await _deleteRestoredFiles(restoredPaths.values);
       rethrow;
+    }
+  }
+
+  Future<void> _ensureRealDirectory(Directory directory) async {
+    var type = await FileSystemEntity.type(
+      directory.path,
+      followLinks: false,
+    );
+    if (type == FileSystemEntityType.link ||
+        (type != FileSystemEntityType.directory &&
+            type != FileSystemEntityType.notFound)) {
+      throw FileSystemException(
+        'Backup destination must be a real directory.',
+        directory.path,
+      );
+    }
+    await directory.create(recursive: true);
+    type = await FileSystemEntity.type(directory.path, followLinks: false);
+    if (type != FileSystemEntityType.directory) {
+      throw FileSystemException(
+        'Backup destination must be a real directory.',
+        directory.path,
+      );
+    }
+  }
+
+  Future<void> _requireRealDirectory(Directory directory) async {
+    if (await FileSystemEntity.type(directory.path, followLinks: false) !=
+        FileSystemEntityType.directory) {
+      throw FileSystemException(
+        'Backup source must be a real directory.',
+        directory.path,
+      );
+    }
+  }
+
+  Future<void> _requireRegularFileOrMissing(String path, String label) async {
+    final type = await FileSystemEntity.type(path, followLinks: false);
+    if (type != FileSystemEntityType.notFound &&
+        type != FileSystemEntityType.file) {
+      throw FileSystemException('$label must be a regular file.', path);
+    }
+  }
+
+  Future<void> _requireRegularFile(String path, String label) async {
+    if (await FileSystemEntity.type(path, followLinks: false) !=
+        FileSystemEntityType.file) {
+      throw FileSystemException('$label must be a regular file.', path);
     }
   }
 

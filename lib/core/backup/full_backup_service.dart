@@ -79,10 +79,11 @@ class FullBackupService {
       mediaRows.add(raw);
     }
 
+    final expectedIds = mediaRows.map((row) => row['id'] as String).toSet();
     final restoredPaths = await _mediaBackup.restoreBackup(
       backupDirectory: backupDirectory,
+      expectedMediaIds: expectedIds,
     );
-    final expectedIds = mediaRows.map((row) => row['id'] as String).toSet();
     if (restoredPaths.keys.toSet().length != expectedIds.length ||
         !restoredPaths.keys.toSet().containsAll(expectedIds)) {
       await _deleteRestoredFiles(restoredPaths.values);

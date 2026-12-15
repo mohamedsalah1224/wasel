@@ -68,8 +68,11 @@ class MediaFilesBackupService {
 
         final extension = _safeExtension(sourcePath);
         final backupName = '${_uuid.v4()}$extension';
-        final copied = await source.copy(p.join(filesDirectory.path, backupName));
-        createdFiles.add(copied.path);
+        final destinationPath = p.join(filesDirectory.path, backupName);
+        // Register the destination before copying so a failed/partial copy is
+        // also removed by the failure cleanup below.
+        createdFiles.add(destinationPath);
+        await source.copy(destinationPath);
         entries.add({
           'mediaId': item.id,
           'backupFile': backupName,
@@ -166,8 +169,10 @@ class MediaFilesBackupService {
           managedMediaDirectory.path,
           '${_uuid.v4()}${_safeExtension(sourcePath)}',
         );
-        await File(sourcePath).copy(destinationPath);
+        // Register before copying: File.copy may fail after creating a partial
+        // destination, which must not be left behind after a failed restore.
         createdPaths.add(destinationPath);
+        await File(sourcePath).copy(destinationPath);
         restored[entry.id] = destinationPath;
       }
     } catch (_) {

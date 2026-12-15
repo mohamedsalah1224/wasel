@@ -58,6 +58,24 @@ void main() {
     );
   });
 
+  test('rejects manifest IDs that do not match database metadata before copying', () async {
+    final original = File('${managedDirectory.path}/original.jpg');
+    await original.writeAsString('image-payload');
+    await service.createBackup(
+      backupDirectory: backupDirectory,
+      media: [media('manifest-id', original.path)],
+    );
+
+    await expectLater(
+      service.restoreBackup(
+        backupDirectory: backupDirectory,
+        expectedMediaIds: {'database-id'},
+      ),
+      throwsA(isA<FormatException>()),
+    );
+    expect(managedDirectory.listSync(), isEmpty);
+  });
+
   test('rejects path traversal entries before restoring any files', () async {
     await Directory('${backupDirectory.path}/media').create(recursive: true);
     await File('${backupDirectory.path}/wasel_media_manifest.json').writeAsString(

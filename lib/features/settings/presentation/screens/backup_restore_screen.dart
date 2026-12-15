@@ -29,6 +29,11 @@ class BackupRestoreScreen extends StatefulWidget {
 class _BackupRestoreScreenState extends State<BackupRestoreScreen> {
   bool _busy = false;
 
+  Future<Directory> _canonicalApplicationDocumentsDirectory() async {
+    final directory = await getApplicationDocumentsDirectory();
+    return Directory(await directory.resolveSymbolicLinks());
+  }
+
   FullBackupService _service(Directory appDirectory) => FullBackupService(
         databaseBackup: DatabaseBackupService(widget.database),
         mediaBackup: MediaFilesBackupService(
@@ -126,7 +131,7 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen> {
     try {
       final destination = await FilePicker.platform.getDirectoryPath();
       if (destination == null) return;
-      final appDirectory = await getApplicationDocumentsDirectory();
+      final appDirectory = await _canonicalApplicationDocumentsDirectory();
       final temporaryDirectory = await getTemporaryDirectory();
       final stamp = DateTime.now().toUtc().toIso8601String().replaceAll(':', '-');
       final backupDirectory = Directory(p.join(destination, 'WASEL_Encrypted_Backup_$stamp'));

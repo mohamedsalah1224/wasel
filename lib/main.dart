@@ -46,8 +46,11 @@ Future<void> main() async {
   final tagsRepository = SqliteContactTagRepository(database);
   final mediaRepository = SqliteContactMediaRepository(database);
   final appDocuments = await getApplicationDocumentsDirectory();
+  // Resolve platform aliases (for example, iOS /var paths) before the
+  // managed-media validator checks every ancestor for symbolic links.
+  final canonicalAppDocumentsPath = await appDocuments.resolveSymbolicLinks();
   final mediaStorage = LocalContactMediaStorage(
-    rootDirectory: Directory(p.join(appDocuments.path, 'wasel_media')),
+    rootDirectory: Directory(p.join(canonicalAppDocumentsPath, 'wasel_media')),
   );
   // Retry durable media deletions left by an interrupted or failed operation.
   unawaited(_retryPendingMediaDeletions(mediaRepository, mediaStorage).catchError((_) {}));

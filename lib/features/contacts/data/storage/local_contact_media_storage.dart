@@ -103,17 +103,23 @@ class LocalContactMediaStorage {
 
   Future<void> _validateRoot() async {
     final rootPath = p.normalize(p.absolute(rootDirectory.path));
-    final type = await FileSystemEntity.type(
-      rootPath,
-      followLinks: false,
-    );
-    if (type == FileSystemEntityType.link ||
-        (type != FileSystemEntityType.directory &&
-            type != FileSystemEntityType.notFound)) {
-      throw FileSystemException(
-        'Managed media root must be a real directory.',
-        rootPath,
+    var current = rootPath;
+    while (true) {
+      final type = await FileSystemEntity.type(
+        current,
+        followLinks: false,
       );
+      if (type == FileSystemEntityType.link ||
+          (type != FileSystemEntityType.directory &&
+              type != FileSystemEntityType.notFound)) {
+        throw FileSystemException(
+          'Managed media path must not contain symbolic links or non-directories.',
+          current,
+        );
+      }
+      final parent = p.dirname(current);
+      if (parent == current) break;
+      current = parent;
     }
   }
 }

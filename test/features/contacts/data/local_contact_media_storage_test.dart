@@ -51,6 +51,24 @@ void main() {
     expect(await outside.exists(), isTrue);
   });
 
+  test('refuses to create managed storage through a symbolic-link root', () async {
+    final outside = Directory('${tempDirectory.path}/outside');
+    await outside.create();
+    try {
+      await Link(storageDirectory.path).create(outside.path);
+    } on FileSystemException {
+      return; // Symlink creation is unavailable on this platform.
+    }
+    final source = File('${tempDirectory.path}/source.txt');
+    await source.writeAsString('private');
+
+    expect(
+      () => storage.importFile(source.path),
+      throwsA(isA<FileSystemException>()),
+    );
+    expect(await outside.list(followLinks: false).toList(), isEmpty);
+  });
+
   test('refuses to import a symbolic link as a source file', () async {
     final source = File('${tempDirectory.path}/source.txt');
     await source.writeAsString('private');

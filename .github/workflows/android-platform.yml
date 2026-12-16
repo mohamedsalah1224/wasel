@@ -27,11 +27,15 @@ jobs:
           flutter-version: '3.24.5'
           cache: true
 
-      - name: Generate Android runner when missing
+      - name: Generate Android runner and ensure Gradle wrapper is present
         run: |
-          if [ ! -d android ]; then
-            flutter create --platforms=android --org com.wasel --project-name app --no-pub .
+          if [ ! -f android/gradlew ] || [ ! -f android/gradle/wrapper/gradle-wrapper.jar ]; then
+            flutter create --platforms=android --org com.wasel --project-name app --no-pub --overwrite .
           fi
+          test -x android/gradlew
+          test -f android/gradle/wrapper/gradle-wrapper.jar
+          sed -i '/^gradle-wrapper.jar$/d; /^\\/gradlew$/d; /^\\/gradlew\\.bat$/d' android/.gitignore
+          sed -i 's/android:label="app"/android:label="WASEL"/' android/app/src/main/AndroidManifest.xml
 
       - name: Commit generated Android runner to bootstrap branch
         if: github.event_name == 'push' && github.ref_name == 'platform/android-runner-bootstrap'

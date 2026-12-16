@@ -1,0 +1,77 @@
+name: Android platform bootstrap and build
+
+on:
+  push:
+    branches:
+      - main
+      - platform/android-runner-bootstrap
+permissions:
+  contents: write
+
+concurrency:
+  group: android-build-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref || github.ref_name }}
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Show Java toolchain
+        run: java -version
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.24.5'
+          cache: true
+
+      - name: Generate Android runner and ensure Gradle wrapper is present
+        run: |
+          if [ ! -f android/gradlew ] || [ ! -f android/gradle/wrapper/gradle-wrapper.jar ]; then
+            cp pubspec.yaml "$RUNNER_TEMP/wasel-pubspec.yaml"
+            flutter create --platforms=android --org com.wasel --project-name app --no-pub .
+            cp "$RUNNER_TEMP/wasel-pubspec.yaml" pubspec.yaml
+          fi
+          test -x android/gradlew
+          test -f android/gradle/wrapper/gradle-wrapper.jar
+          grep -v -x -e 'gradle-wrapper.jar' -e '/gradlew' -e '/gradlew.bat' android/.gitignore > android/.gitignore.tmp
+          mv android/.gitignore.tmp android/.gitignore
+          sed -i 's/android:label="app"/android:label="WASEL"/' android/app/src/main/AndroidManifest.xml
+
+      - name: Commit generated Android runner to bootstrap branch
+        if: github.event_name == 'push' && github.ref_name == 'platform/android-runner-bootstrap'
+        env:
+          TARGET_BRANCH: ${{ github.ref_name }}
+        run: |
+          if [ -n "$(git status --porcelain android)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add android
+            git commit -m "chore: add generated Android platform runner"
+            git push origin "HEAD:${TARGET_BRANCH}"
+          fi
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Build debug APK
+        run: flutter build apk --debug
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: wasel-android-debug-apk
+          path: build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14

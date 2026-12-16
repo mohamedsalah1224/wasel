@@ -38,10 +38,9 @@ jobs:
           fi
 
       - name: Commit generated Android runner to bootstrap branch
-        if: github.event_name == 'push' && github.ref_name == 'platform/android-runner-bootstrap' || github.event_name == 'pull_request'
+        if: github.event_name == 'push' && github.ref_name == 'platform/android-runner-bootstrap'
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TARGET_BRANCH: ${{ github.head_ref || github.ref_name }}
+          TARGET_BRANCH: ${{ github.ref_name }}
         run: |
           if [ -n "$(git status --porcelain android)" ]; then
             git config user.name "github-actions[bot]"

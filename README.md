@@ -48,13 +48,14 @@ lib/
     notes/
     settings/                   # Backup and restore UI
     timeline/
+android/                        # Native Android runner and Gradle build
 test/                           # Unit, repository, backup and widget tests
 docs/                           # Architecture and project documentation
 ```
 
 ## Development setup
 
-1. Install Flutter and Dart. The CI workflow currently pins Flutter **3.24.5**.
+1. Install Flutter and Dart. CI currently pins Flutter **3.24.5** and Java **17** for Android builds.
 2. Install dependencies:
 
    ```bash
@@ -68,11 +69,22 @@ docs/                           # Architecture and project documentation
    flutter test --reporter expanded
    ```
 
-4. Run the app only after generating and configuring a Flutter platform runner for the target device.
+4. Build a debug Android APK:
 
-**Platform scaffold status:** this repository currently contains the Flutter application source, but does not contain native platform directories such as `android/` or `ios/`. Therefore, `flutter run` and APK/IPA release builds are not yet available directly from this checkout. Generate the required runner(s) with Flutter's project tooling, then configure the application ID, platform permissions, signing and store metadata before attempting a device or release build.
+   ```bash
+   flutter build apk --debug
+   ```
 
-The GitHub Actions workflow currently runs dependency resolution, static analysis and the test suite only; it does not build APK/IPA artifacts. A green CI run validates those automated checks, not physical-device behavior, platform integration, permission flows, storage pressure or release signing.
+## Android platform and CI
+
+- Android native project files are present under `android/`.
+- Initial Android application ID: `com.wasel.app`. Confirm this before the first Google Play publication; changing it after publication creates a different app identity.
+- The **Android platform bootstrap and build** workflow builds a debug APK and uploads `wasel-android-debug-apk` as a 14-day Actions artifact.
+- When all upload-signing secrets are configured, the workflow also builds a signed release Android App Bundle (AAB) and uploads `wasel-android-release-aab`.
+- Release signing uses these GitHub Actions secrets: `WASEL_UPLOAD_KEYSTORE_BASE64`, `WASEL_UPLOAD_STORE_PASSWORD`, `WASEL_UPLOAD_KEY_ALIAS`, and `WASEL_UPLOAD_KEY_PASSWORD`. Never commit the keystore or signing credentials.
+- Android's platform-managed backup/device-transfer is disabled for private app data; WASEL's explicit password-protected backup remains the supported backup path. See [Android backup policy](docs/android-backup-policy.md).
+
+A successful CI build does not prove installation or correct behavior on physical devices. Before public release, complete the [Android release validation checklist](docs/android-release-validation.md), including physical-device smoke tests, permission review, signing configuration, Play policy/Data safety review, Arabic RTL/English LTR QA, and upgrade testing.
 
 ## Backup format and recovery
 
@@ -87,7 +99,7 @@ The GitHub Actions workflow currently runs dependency resolution, static analysi
 Before a public release, validate at minimum:
 
 - Backup and restore with large media libraries, low free storage, interrupted operations and older backup fixtures.
-- Android and iOS permission behavior and actual call-log availability on supported devices.
+- Android permission behavior and actual call-log availability on supported devices.
 - Media picker, file-provider, scoped-storage and app-lifecycle behavior on physical devices.
 - RTL/LTR layout, accessibility, localization completeness and small-screen behavior.
 - Database migration and restore behavior against representative real-world datasets.

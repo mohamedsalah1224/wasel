@@ -34,7 +34,8 @@ jobs:
           fi
           test -x android/gradlew
           test -f android/gradle/wrapper/gradle-wrapper.jar
-          sed -i '/^gradle-wrapper.jar$/d; /^\\/gradlew$/d; /^\\/gradlew\\.bat$/d' android/.gitignore
+          grep -v -x -e 'gradle-wrapper.jar' -e '/gradlew' -e '/gradlew.bat' android/.gitignore > android/.gitignore.tmp
+          mv android/.gitignore.tmp android/.gitignore
           sed -i 's/android:label="app"/android:label="WASEL"/' android/app/src/main/AndroidManifest.xml
 
       - name: Commit generated Android runner to bootstrap branch

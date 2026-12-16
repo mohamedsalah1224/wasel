@@ -30,7 +30,9 @@ jobs:
       - name: Generate Android runner and ensure Gradle wrapper is present
         run: |
           if [ ! -f android/gradlew ] || [ ! -f android/gradle/wrapper/gradle-wrapper.jar ]; then
-            flutter create --platforms=android --org com.wasel --project-name app --no-pub --overwrite .
+            cp pubspec.yaml "$RUNNER_TEMP/wasel-pubspec.yaml"
+            flutter create --platforms=android --org com.wasel --project-name app --no-pub .
+            cp "$RUNNER_TEMP/wasel-pubspec.yaml" pubspec.yaml
           fi
           test -x android/gradlew
           test -f android/gradle/wrapper/gradle-wrapper.jar

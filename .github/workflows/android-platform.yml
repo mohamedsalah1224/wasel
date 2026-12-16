@@ -20,6 +20,8 @@ concurrency:
 jobs:
   android:
     runs-on: ubuntu-latest
+    env:
+      WASEL_RELEASE_SIGNING_CONFIGURED: ${{ secrets.WASEL_UPLOAD_KEYSTORE_BASE64 != '' && secrets.WASEL_UPLOAD_STORE_PASSWORD != '' && secrets.WASEL_UPLOAD_KEY_ALIAS != '' && secrets.WASEL_UPLOAD_KEY_PASSWORD != '' }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -82,7 +84,7 @@ jobs:
           retention-days: 14
 
       - name: Prepare upload keystore
-        if: ${{ github.event_name != 'pull_request' && secrets.WASEL_UPLOAD_KEYSTORE_BASE64 != '' && secrets.WASEL_UPLOAD_STORE_PASSWORD != '' && secrets.WASEL_UPLOAD_KEY_ALIAS != '' && secrets.WASEL_UPLOAD_KEY_PASSWORD != '' }}
+        if: ${{ github.event_name != 'pull_request' && env.WASEL_RELEASE_SIGNING_CONFIGURED == 'true' }}
         env:
           KEYSTORE_BASE64: ${{ secrets.WASEL_UPLOAD_KEYSTORE_BASE64 }}
         run: |
@@ -90,7 +92,7 @@ jobs:
           test -s "$RUNNER_TEMP/wasel-upload-keystore.jks"
 
       - name: Build signed release app bundle
-        if: ${{ github.event_name != 'pull_request' && secrets.WASEL_UPLOAD_KEYSTORE_BASE64 != '' && secrets.WASEL_UPLOAD_STORE_PASSWORD != '' && secrets.WASEL_UPLOAD_KEY_ALIAS != '' && secrets.WASEL_UPLOAD_KEY_PASSWORD != '' }}
+        if: ${{ github.event_name != 'pull_request' && env.WASEL_RELEASE_SIGNING_CONFIGURED == 'true' }}
         env:
           WASEL_UPLOAD_STORE_FILE: ${{ runner.temp }}/wasel-upload-keystore.jks
           WASEL_UPLOAD_STORE_PASSWORD: ${{ secrets.WASEL_UPLOAD_STORE_PASSWORD }}
@@ -99,7 +101,7 @@ jobs:
         run: flutter build appbundle --release
 
       - name: Upload signed release app bundle
-        if: ${{ github.event_name != 'pull_request' && secrets.WASEL_UPLOAD_KEYSTORE_BASE64 != '' && secrets.WASEL_UPLOAD_STORE_PASSWORD != '' && secrets.WASEL_UPLOAD_KEY_ALIAS != '' && secrets.WASEL_UPLOAD_KEY_PASSWORD != '' }}
+        if: ${{ github.event_name != 'pull_request' && env.WASEL_RELEASE_SIGNING_CONFIGURED == 'true' }}
         uses: actions/upload-artifact@v4
         with:
           name: wasel-android-release-aab
